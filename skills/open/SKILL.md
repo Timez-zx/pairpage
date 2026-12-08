@@ -23,8 +23,10 @@ It prints JSON:
 
 ## 2. Open it
 
-- If you have a preview tool that starts servers from `.claude/launch.json` (the Claude desktop app's `preview_start`), call it with `name`. The editor opens in the Browser pane. If `running` is true, it is already up; open `url` in the pane.
-  - macOS can block the app from reading the paper folder. Then the server exits and its log says `texvibe: cannot read`. Stop that server, run `command` in the background from your shell, and open `url` in the pane.
+- If `running` is true, the editor is already up: open `url` in the Browser pane, or give the user `url`.
+- If `start_from_shell` is true, the paper is in a folder macOS keeps apps out of (such as ~/Documents), so a server the app starts can't read it. Run `command` in the background from your shell and open `url` in the Browser pane.
+- Otherwise, if you have a preview tool that starts servers from `.claude/launch.json` (the Claude desktop app's `preview_start`), call it with `name`. The editor opens in the Browser pane.
+  - If that server exits and its log says `texvibe: cannot read`, or the tool starts a server on another port than `port` (it can read another project's `.claude/launch.json`), stop that server, run `command` in the background from your shell, and open `url` in the pane.
 - Otherwise run `command` in the background and give the user `url`.
 - texvibe supports sessions on the user's own computer only. If this session runs on a remote machine, say so and suggest opening the paper in a local session.
 
@@ -41,7 +43,9 @@ Keep it short:
 ## While the editor is open
 
 - **Selection context:** each user message carries a `[texvibe]` note with what they have selected and its `file:line`. Act on that when they say "this", "here" or "this paragraph".
-- **Edit directly:** when asked for a change, edit the `.tex` files without asking first. The editor turns each edit into a suggestion the user accepts or rejects; Reject writes the old text back. Don't paste the new text into chat for approval.
+- **Review results:** the same note says which of your edits the user rejected or accepted since your last message, which still wait for review, and whether the last build failed. When they rejected an edit, its original text is back; take that into account before you change the passage again.
+- **Edit directly:** when asked for a change, edit the `.tex` files with your Edit or Write tool, without asking first. The editor turns each such edit into a suggestion the user accepts or rejects; Reject writes the old text back. Don't paste the new text into chat for approval.
+  - The plugin's edit hook tells the editor which changes are yours. A change made any other way, with a shell command, a script or git, loads without review, so don't edit the paper that way.
 - **Small edits:** keep one sentence per line and keep edits focused, so each suggestion reads cleanly. Don't reflow untouched text.
 - **Don't compile:** don't run `latexmk` yourself, because the editor rebuilds on every change. After an edit, check the build with `curl -s localhost:PORT/status` (`ok` and `errors`).
 - **More context:** `.editor-state.json` in the paper folder holds the open file, cursor, visible lines, PDF page and pending edits.

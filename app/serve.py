@@ -4,15 +4,21 @@ A watcher runs latexmk whenever any file in the paper folder changes on disk (sa
 from an editor, or by Claude); latexmk's exit code says whether the build failed. The page reloads
 the PDF and picks up outside edits.
 
-usage: python3 serve.py <paper_dir> <main.tex> [port]      # default: $PORT, else the first free port from 5190
+Only changes the agent marked as its own (POST /mark, from Claude's edit hook) become suggestions;
+any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
+for agents that cannot mark their edits.
+
+usage: python3 serve.py <paper_dir> <main.tex> [port] [--review-all]   # port: $PORT, else the first free one from 5190
 """
-import atexit, http.server, json, os, re, signal, subprocess, sys, tempfile, threading, time, urllib.parse
+import atexit, collections, hashlib, http.server, json, os, re, signal, subprocess, sys, tempfile, threading, time, urllib.parse
 from common import REG_DIR, free_port, tex_env, write_json
 
-PAPER = os.path.realpath(sys.argv[1])
-MAIN = sys.argv[2]
+REVIEW_ALL = "--review-all" in sys.argv
+ARGS = [a for a in sys.argv[1:] if a != "--review-all"]
+PAPER = os.path.realpath(ARGS[0])
+MAIN = ARGS[1]
 # $PORT wins: the Claude app sets it when it moves the server to another port
-PORT = int(os.environ.get("PORT") or (sys.argv[3] if len(sys.argv) > 3 else 0)) or free_port()
+PORT = int(os.environ.get("PORT") or (ARGS[2] if len(ARGS) > 2 else 0)) or free_port()
 STEM = os.path.splitext(MAIN)[0]
 PDF = os.path.join(PAPER, STEM + ".pdf")
 LOG = os.path.join(PAPER, STEM + ".log")
@@ -27,6 +33,10 @@ BUILD_JUNK = (".aux", ".log", ".fls", ".fdb_latexmk", ".out", ".toc", ".bbl", ".
 env = tex_env()
 build = {"running": False, "ok": True, "errors": [], "finished": 0}
 seen = {"page": 0.0}  # last /status poll: the page polls every 0.7 s, so this says whether it is open
+lock = threading.Lock()
+marks = {}  # source path -> hashes of the versions the agent wrote (from its edit hook)
+MARK_WAIT = 3.0  # seconds a fresh, unmarked change waits for the agent's mark before it counts as someone else's
+reviews = {"list": [], "next": 1, "sent": 0}  # the user's accept/reject decisions; "sent": the last id the prompt hook passed on
 
 
 def inputs():
@@ -113,6 +123,25 @@ def bib_entry(bbl, line):
     return None
 
 
+def sha(data):
+    return hashlib.sha1(data).hexdigest()
+
+
+def author(rel, data, mtime):
+    """Who wrote this version of a source file: "agent" (it marked it), "other", or "wait" (too new to tell)."""
+    if REVIEW_ALL or sha(data) in marks.get(rel, ()):
+        return "agent"
+    return "wait" if time.time() - mtime < MARK_WAIT else "other"
+
+
+def read_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
 def status():
     return {"mtime": os.path.getmtime(PDF) if os.path.exists(PDF) else 0, "sources": sources(), **build}
 
@@ -165,20 +194,25 @@ class H(http.server.BaseHTTPRequestHandler):
             seen["page"] = time.time()
             self.send(status())
         elif u.path == "/selection":  # for Claude's prompt hook: what the user has selected, if the page is open
-            try:
-                with open(STATE, encoding="utf-8") as f:
-                    st = json.load(f)
-            except (OSError, ValueError):
-                st = {}
-            self.send({"pageOpen": time.time() - seen["page"] < 10, "paused": bool(st.get("paused")),
-                       "file": st.get("file"), "pdf": st.get("pdfSelection"), "source": st.get("selection")})
+            st = read_state()
+            open_, paused = time.time() - seen["page"] < 10, bool(st.get("paused"))
+            with lock:  # accept/reject decisions not passed on yet; ?consume=1 marks them passed on
+                new = [r for r in reviews["list"] if r["id"] > reviews["sent"]] if open_ and not paused else []
+                if new and q.get("consume") == "1":
+                    reviews["sent"] = new[-1]["id"]
+            self.send({"pageOpen": open_, "paused": paused,
+                       "file": st.get("file"), "pdf": st.get("pdfSelection"), "source": st.get("selection"),
+                       "pending": st.get("pendingEdits") or [], "reviews": new,
+                       "build": {k: build[k] for k in ("running", "ok", "errors")}})
         elif u.path == "/main":
             self.send({"main": MAIN, "name": os.path.basename(PAPER)})
         elif u.path == "/src":
             p = safe(q.get("f"))
             if not p or not os.path.exists(p):
                 return self.send({"error": "no such source file"}, code=404)
-            self.send({"text": open(p, encoding="utf-8").read(), "mtime": os.path.getmtime(p)})
+            data, mtime = open(p, "rb").read(), os.path.getmtime(p)
+            text = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+            self.send({"text": text, "mtime": mtime, "by": author(os.path.relpath(p, PAPER), data, mtime)})
         elif u.path == "/synctex/edit":  # PDF position -> source line
             rec = synctex(["edit", "-o", f"{q['page']}:{q['x']}:{q['y']}:{PDF}"])
             if "Input" not in rec:
@@ -210,6 +244,21 @@ class H(http.server.BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         if u.path == "/state":  # what the user is looking at, for Claude to read
             write_json(STATE, json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))))
+            return self.send({"ok": True})
+        if u.path == "/mark":  # the agent's edit hook: the file's current version is the agent's, so it becomes a suggestion
+            p = safe(q.get("f"))
+            if not p or not os.path.exists(p):
+                return self.send({"error": "no such source file"}, code=404)
+            with lock:
+                marks.setdefault(os.path.relpath(p, PAPER), collections.deque(maxlen=20)).append(sha(open(p, "rb").read()))
+            return self.send({"ok": True})
+        if u.path == "/review":  # the user accepted or rejected the agent's edits, for the prompt hook to pass on
+            items = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}").get("items") or []
+            with lock:
+                for it in items[:200]:
+                    reviews["list"].append({"id": reviews["next"], "time": time.time(), **{k: it.get(k) for k in ("action", "file", "line", "old", "now")}})
+                    reviews["next"] += 1
+                del reviews["list"][:-200]
             return self.send({"ok": True})
         if u.path != "/src":
             return self.send({"error": "not found"}, code=404)

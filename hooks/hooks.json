@@ -1,5 +1,5 @@
 {
-  "description": "Tell Claude what the user has selected in an open texvibe editor, with file:line, on every prompt.",
+  "description": "Tell Claude what the user has selected and decided in an open texvibe editor on every prompt, and tell the editor which file changes are Claude's.",
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -7,6 +7,18 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/app/texvibe.py\" hook --agent claude 2>/dev/null || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/app/texvibe.py\" mark --hook 2>/dev/null || true",
             "timeout": 5
           }
         ]

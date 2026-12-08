@@ -1,4 +1,4 @@
-// Review: when a file changes on disk (Claude edited it), the change becomes a hunk you can see,
+// Review: when Claude edits a file on disk (its edit hook marks the change), the change becomes a hunk you can see,
 // accept or revert — in the source (line tint, word marks, struck-out deletions) and on the PDF.
 const H = { list: [], seq: 0, cur: null, base: null, marks: [], bar: null, card: null, announce: null };
 const hunksIn = p => H.list.filter(h => h.path === p);
@@ -43,8 +43,12 @@ function applyOutside(path, text, reviewable) {
   const ex = hunksIn(path).map(h => ({ h, r: hunkRange(h) })).filter(x => x.r);
   if (!hs.length) return 0;
   const run = () => { for (let k = hs.length - 1; k >= 0; k--) replaceLines(doc, hs[k].o0, hs[k].o1, B.slice(hs[k].n0, hs[k].n1)); };
+  if (!reviewable) {   // not Claude's: pending edits it touches give way to it, the others stay to review
+    ex.filter(x => hs.some(n => n.o0 <= x.r[1] && x.r[0] <= n.o1)).forEach(x => dropHunk(x.h));
+    path === active ? ed.operation(run) : run();
+    afterHunksChanged(); return 0;
+  }
   path === active ? ed.operation(run) : run();
-  if (!reviewable) { hunksIn(path).forEach(dropHunk); afterHunksChanged(); return 0; }
 
   if (!H.base) setPdfBase(sources[path]);                    // the PDF as it was before these edits, for word-level highlights
   // cluster new hunks with the pending ones they touch, so a re-edit shows as one change from the original text
@@ -185,8 +189,16 @@ ed.on("cursorActivity", () => { const h = hunkAt(active, ed.getCursor().line) ||
 ed.on("gutterClick", (cm, line, g) => { if (g === "chg-gutter") { const h = hunkAt(active, line); if (h) focusHunk(h); } });
 
 /* ---------------- accept / revert / navigate ---------------- */
+// tell the server what the user decided, so Claude hears it with the next message
+function reviewItem(h, action) {
+  const r = hunkRange(h);
+  return { action, file: h.path, line: r ? r[0] + 1 : null, old: h.old.join("\n"), now: h.kind === "del" ? "" : hunkLines(h).join("\n") };
+}
+const reportReview = items => { if (items.length) postJSON("/review", { items }).catch(() => {}); };
+
 async function acceptHunk(h, advance) {
   const next = advance ? neighbour(h, 1) : null;
+  reportReview([reviewItem(h, "accept")]);
   dropHunk(h); afterHunksChanged();
   if (next && next !== h) focusHunk(next, { noFocus: true }); else if (!H.list.length) toast("All edits reviewed");
 }
@@ -194,18 +206,24 @@ async function revertHunk(h, advance) {
   const r = hunkRange(h); if (!r) return dropHunk(h);
   const f = files.get(h.path), wasClean = !isDirty(f), next = advance ? neighbour(h, 1) : null;
   const old = h.old, path = h.path;
+  reportReview([reviewItem(h, "reject")]);
   dropHunk(h);
   replaceLines(f.doc, r[0], h.kind === "del" ? r[0] : r[1], old);
   afterHunksChanged();
   if (wasClean) await save(path); else toast("Rejected — save to write it to disk");
   if (next && next !== h) focusHunk(next, { noFocus: true }); else if (!H.list.length && wasClean) toast("All edits reviewed");
 }
-async function acceptAll(path) { for (const h of [...H.list]) if (!path || h.path === path) dropHunk(h); afterHunksChanged(); }
+async function acceptAll(path) {
+  const hs = H.list.filter(h => !path || h.path === path);
+  reportReview(hs.map(h => reviewItem(h, "accept")));
+  hs.forEach(dropHunk); afterHunksChanged();
+}
 async function revertAll(path) {
   const paths = [...new Set(H.list.filter(h => !path || h.path === path).map(h => h.path))];
   for (const p of paths) {
     const f = files.get(p), wasClean = !isDirty(f);
     const hs = hunksIn(p).map(h => ({ h, r: hunkRange(h) })).filter(x => x.r).sort((a, b) => b.r[0] - a.r[0]);
+    reportReview(hs.map(x => reviewItem(x.h, "reject")).reverse());
     for (const { h, r } of hs) { dropHunk(h); replaceLines(f.doc, r[0], h.kind === "del" ? r[0] : r[1], h.old); }
     if (wasClean) await save(p);
   }

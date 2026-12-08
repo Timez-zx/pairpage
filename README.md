@@ -25,7 +25,8 @@ Use texvibe in a session on your own computer. Remote (SSH) sessions are not sup
 In your paper's project, type `/texvibe:open`, or ask Claude to open the paper editor. Claude finds the main `.tex`, checks TeX, and opens the editor. In the desktop app it opens in the Browser pane; elsewhere you get a localhost URL.
 
 - **Ask about a passage:** drag over PDF text, or drag on blank space to box a figure, then write in chat. The selection goes with your message, with `file:line`.
-- **Review edits:** each change is marked on the PDF and in the source. A card shows the old and new text. Accept with ⌥↩, reject with ⇧⌥⌫, and move between edits with `]` and `[`.
+- **Review edits:** each change Claude makes is marked on the PDF and in the source. A card shows the old and new text. Accept with ⌥↩, reject with ⇧⌥⌫, and move between edits with `]` and `[`. Claude hears what you accepted and rejected with your next message.
+- **Changes from others:** a `git pull` or another editor's save loads straight into the editor, without a card, so a co-author's text never shows up as Claude's edit.
 - **Jump to the source:** double-click the PDF.
 - **Other mouse actions:** ⌘C copies PDF text, and Shift+drag zooms to an area.
 
@@ -42,8 +43,9 @@ To try it, open `example/main.tex`.
 ## How it works
 
 - **`app/serve.py`** serves the page and rebuilds with latexmk whenever a file changes. It also answers SyncTeX lookups and registers itself in `~/.cache/texvibe/servers/`.
-- **Suggestions:** the page treats any change to a source file on disk as a suggestion to review, so it works with any agent that edits files.
-- **Prompt hook:** a `UserPromptSubmit` hook (`app/texvibe.py hook`) adds the current selection to each prompt while an editor for that project is open.
+- **Suggestions:** a `PostToolUse` hook (`app/texvibe.py mark`) tells the editor which file versions Claude wrote with its Edit and Write tools. The page turns those changes into suggestions and loads any other change on disk as it is.
+- **Prompt hook:** a `UserPromptSubmit` hook (`app/texvibe.py hook`) adds to each prompt, while an editor for that project is open, the current selection, the edits the user accepted or rejected since the last prompt, the edits still waiting for review, and the last build's errors.
+- **macOS:** when the paper is in a folder macOS keeps apps out of, such as ~/Documents, Claude starts the editor from its shell instead of through the app.
 - **Files it writes in your project:**
   - `.claude/launch.json`: the server configuration.
   - `<paper>/.editor-state.json`: what you are looking at.
@@ -56,8 +58,11 @@ Any agent that can run a command can use the core:
 
 ```bash
 python3 app/texvibe.py serve [main.tex]    # run the editor in this terminal
+python3 app/texvibe.py mark FILE           # after the agent edits FILE: show the change as a suggestion
 python3 app/texvibe.py selection           # print what is selected, with file:line
 ```
+
+Without `mark`, a change on disk loads without review. For an agent that can't run a command after each edit, start the editor with `serve --review-all`; then every change on disk becomes a suggestion.
 
 ## Security
 

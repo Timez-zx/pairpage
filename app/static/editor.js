@@ -151,20 +151,25 @@ async function save(path = active, force = false) {
 }
 async function saveAll() { for (const [p, f] of files) if (isDirty(f)) await save(p); }
 
-// bring a file up to date with the disk, as minimal edits; Claude's changes become reviewable hunks
+// bring a file up to date with the disk, as minimal edits. Changes Claude marked as its own become reviewable
+// hunks; any other change (a git pull, another editor) loads as it is.
 async function reloadFromDisk(path, opts = {}) {
   const f = files.get(path), d = await fetchSrc(path); if (!f || !d) return;
-  const n = applyOutside(path, d.text, !opts.discard);
+  if (d.by === "wait" && !opts.discard) return;   // too new to tell who wrote it: Claude's mark may still be on its way
+  const byClaude = !opts.discard && d.by !== "other";
+  const n = applyOutside(path, d.text, byClaude);
   f.mtime = d.mtime; f.gen = f.doc.changeGeneration(); f.conflict = false;
   renderTabs(); renderTree(); renderBanner(); refreshDirty(); renderReview();
-  if (n && !opts.quiet) toast(`Claude edited ${base(path)} — ${n} change${n > 1 ? "s" : ""} to review`);
+  if (opts.quiet) return;
+  if (n) toast(`Claude edited ${base(path)} — ${n} change${n > 1 ? "s" : ""} to review`);
+  else if (!byClaude && !opts.discard) toast(`${base(path)} changed on disk (not by Claude) — loaded`);
 }
 
 function renderBanner() {
   const f = files.get(active), b = $("#banner");
   if (!f || !f.conflict) { b.style.display = "none"; return; }
   b.style.display = "flex";
-  b.innerHTML = `${icon("alert")}<span><b>${esc(base(active))}</b> changed on disk (Claude or another editor) while you had unsaved edits.</span>
+  b.innerHTML = `${icon("alert")}<span><b>${esc(base(active))}</b> changed on disk while you had unsaved edits.</span>
     <button class="btn" id="b-disk">Load the disk version</button><button class="btn primary" id="b-mine">Keep mine and save</button>`;
   $("#b-disk").onclick = () => reloadFromDisk(active, { discard: true });
   $("#b-mine").onclick = () => save(active, true);

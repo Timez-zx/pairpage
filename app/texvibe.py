@@ -2,13 +2,18 @@
 """texvibe command line. Agent-neutral: any agent (or person) that can run a command can use it.
 
   texvibe.py setup [MAIN.tex] [--project DIR]   find the paper, check TeX, pick a port, write .claude/launch.json
-  texvibe.py serve [MAIN.tex] [--project DIR]   run the editor in this terminal instead
+  texvibe.py serve [MAIN.tex] [--project DIR] [--review-all]
+                                                run the editor in this terminal instead; --review-all turns every
+                                                change on disk into a suggestion, for agents that can't run `mark`
+  texvibe.py mark FILE...                       tell open editors that the agent just wrote FILE, so its change
+                                                shows as a suggestion (other changes on disk load directly)
+  texvibe.py mark --hook                        the same, as an edit hook (Claude's PostToolUse payload on stdin)
   texvibe.py selection [--cwd DIR]              print what the user has selected in an open editor
   texvibe.py hook --agent claude                prompt hook: the same, as context for the agent (payload on stdin)
 
 setup prints JSON. Exit code 3: several main files, pass one; 2: other errors.
 """
-import argparse, json, os, re, shutil, subprocess, sys, urllib.request
+import argparse, json, os, re, shutil, subprocess, sys, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -93,6 +98,15 @@ def exclude_locally(project, paths):
     return added
 
 
+def protected(path):
+    """True on macOS for folders the system keeps apps out of until the user allows them (Documents, Desktop, ...)."""
+    if sys.platform != "darwin":
+        return False
+    home = os.path.realpath(os.path.expanduser("~"))
+    roots = [os.path.join(home, d) for d in ("Documents", "Desktop", "Downloads", "Library/Mobile Documents")] + ["/Volumes"]
+    return any(path == r or path.startswith(r + os.sep) for r in roots)
+
+
 def ours(cfg, paper, main):
     a = cfg.get("runtimeArgs") or []
     return len(a) >= 3 and os.path.basename(a[0]) == "serve.py" and os.path.realpath(a[1]) == paper and a[2] == main
@@ -146,6 +160,8 @@ def setup(args):
         "name": name, "port": port, "url": f"http://localhost:{port}", "running": bool(live),
         "paper": os.path.relpath(paper, project) or ".", "main": main,
         "missing": missing, "install": install_hint() if missing else None,
+        # an app-started server can't read these folders (macOS privacy protection): start it from the shell
+        "start_from_shell": protected(paper),
         "launch_json": os.path.relpath(path, project), "excluded_from_git": excluded,
         "command": f"{sys.executable or 'python3'} {SERVE} {paper} {main} {port}",
     }, indent=1))
@@ -156,7 +172,37 @@ def serve(args):
     main_abs = resolve_main(args.main, project)
     port = args.port or free_port()
     env = {k: v for k, v in os.environ.items() if k != "PORT"}
-    os.execve(sys.executable, [sys.executable, SERVE, os.path.dirname(main_abs), os.path.basename(main_abs), str(port)], env)
+    extra = ["--review-all"] if args.review_all else []
+    os.execve(sys.executable, [sys.executable, SERVE, os.path.dirname(main_abs), os.path.basename(main_abs), str(port), *extra], env)
+
+
+def post(port, path):
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=b"", method="POST"), timeout=1).close()
+        return True
+    except Exception:
+        return False
+
+
+def mark(args):
+    """Tell each open editor whose paper holds one of these files that the agent wrote its current version."""
+    paths = list(args.files)
+    if args.hook:
+        try:
+            payload = json.loads(sys.stdin.read() or "{}")
+        except ValueError:
+            payload = {}
+        ti = payload.get("tool_input") or {}
+        paths += [ti["file_path"]] if ti.get("file_path") else []
+        base = payload.get("cwd") or os.getcwd()
+    else:
+        base = os.getcwd()
+    editors = running_editors() if paths else []
+    for f in paths:
+        p = os.path.realpath(os.path.join(base, f))
+        for e in editors:
+            if p.startswith(e["paper"] + os.sep):
+                post(e["port"], "/mark?f=" + urllib.parse.quote(os.path.relpath(p, e["paper"])))
 
 
 def editors_for(cwd):
@@ -165,26 +211,61 @@ def editors_for(cwd):
     return [s for s in running_editors() if (p := s.get("paper", "")) == cwd or p.startswith(cwd + os.sep) or cwd.startswith(p + os.sep)]
 
 
-def fetch(port):
+def fetch(port, consume=False):
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/selection", timeout=1) as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/selection" + ("?consume=1" if consume else ""), timeout=1) as r:
             return json.load(r)
     except Exception:
         return None
 
 
-def context(cwd):
-    """Text for the agent: that the editor is open, how edits are reviewed, and what is selected."""
+def clip(t, n=300):
+    t = " ".join((t or "").split())
+    return t if len(t) <= n else t[:n] + " …"
+
+
+def reviewed(items, fp):
+    """Lines about the edits the user accepted or rejected since the agent's last prompt."""
+    out = []
+    rej = [r for r in items if r.get("action") == "reject"]
+    acc = [r for r in items if r.get("action") == "accept"]
+    at = lambda r: f"{fp(r.get('file'))}:{r.get('line')}"
+    if rej:
+        out.append(f"Since your last message the user rejected {len(rej)} of your edits; the original text is back:")
+        for r in rej[:8]:
+            old, now = clip(r.get("old")), clip(r.get("now"))
+            what = f'you added "{now}"' if not old else f'you deleted "{old}"' if not now else f'you changed "{old}" to "{now}"'
+            out.append(f"- {at(r)}: {what}")
+        if len(rej) > 8:
+            out.append(f"- and {len(rej) - 8} more")
+    if acc:
+        out.append(f"The user accepted {len(acc)} of your edits: " + ", ".join(at(r) for r in acc[:8]) + (" …" if len(acc) > 8 else "") + ".")
+    return out
+
+
+def context(cwd, consume=False):
+    """Text for the agent: that the editor is open, how edits are reviewed, what the user decided, the build, the selection."""
     blocks = []
     for e in editors_for(cwd):
-        s = fetch(e["port"])
+        s = fetch(e["port"], consume)
         if not s or not s.get("pageOpen") or s.get("paused"):
             continue
         rp = os.path.relpath(e["paper"], os.path.realpath(cwd))
         fp = lambda f: os.path.normpath(os.path.join(rp, f)) if f else f
         span = lambda f, a, b: f"{fp(f)}:{a}" + (f"-{b}" if b and b != a else "")
         lines = [f"[texvibe] The user has the paper editor open on {fp(e['main'])}. When asked for a change, edit the .tex "
-                 f"files directly, one sentence per line; the editor shows each edit to the user as a suggestion to accept or reject."]
+                 f"files directly with your Edit or Write tool, one sentence per line; the editor shows each such edit to the user "
+                 f"as a suggestion to accept or reject. Changes made any other way (a shell command, a script, git) load without review."]
+        lines += reviewed(s.get("reviews") or [], fp)
+        pend = [p for p in s.get("pending") or [] if p.get("lines")]
+        if pend:
+            locs = [f"{fp(p['file'])}:{p['lines'][0]}" + (f"-{p['lines'][1]}" if p["lines"][1] > p["lines"][0] else "") for p in pend[:8]]
+            lines.append(f"{len(pend)} of your edits still {'waits' if len(pend) == 1 else 'wait'} for the user's review: " + ", ".join(locs) + (" …" if len(pend) > 8 else "") + ".")
+        b = s.get("build") or {}
+        if b and not b.get("running") and not b.get("ok"):
+            errs = b.get("errors") or []
+            lines.append("The last build failed: " + "; ".join((f"{fp(x['file'])}:{x['line']}: " if x.get("file") else "") + clip(x.get("msg"), 200) for x in errs[:3])
+                         + f" (full log: {fp(os.path.splitext(e['main'])[0] + '.log')}).")
         parts = []
         pdf = s.get("pdf") or {}
         src = pdf.get("src")
@@ -213,7 +294,7 @@ def hook(args):
         payload = json.loads(sys.stdin.read() or "{}")
     except ValueError:
         payload = {}
-    ctx = context(payload.get("cwd") or os.getcwd())
+    ctx = context(payload.get("cwd") or os.getcwd(), consume=True)
     if not ctx:
         return
     if args.agent == "claude":
@@ -231,10 +312,14 @@ def main():
         p.add_argument("--project")
         if name == "serve":
             p.add_argument("--port", type=int)
+            p.add_argument("--review-all", action="store_true")
+    p = sub.add_parser("mark")
+    p.add_argument("files", nargs="*")
+    p.add_argument("--hook", action="store_true")
     sub.add_parser("selection").add_argument("--cwd")
     sub.add_parser("hook").add_argument("--agent", choices=["claude", "text"], default="text")
     args = ap.parse_args()
-    {"setup": setup, "serve": serve, "selection": selection, "hook": hook}[args.cmd](args)
+    {"setup": setup, "serve": serve, "mark": mark, "selection": selection, "hook": hook}[args.cmd](args)
 
 
 if __name__ == "__main__":
