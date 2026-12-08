@@ -213,7 +213,7 @@ async function poll() {
       }
     }
     renderBuild(s);
-    if (s.mtime && s.mtime !== pdfMtime && !loadingPdf) { pdfMtime = s.mtime; await loadPdf(); }
+    if (s.mtime && s.mtime !== pdfMtime && !loadingPdf) { pdfMtime = s.mtime; loadRefs(); await loadPdf(); }
   } catch (e) { console.warn(e); const pill = $("#build"); pill.className = "pill err"; pill.innerHTML = icon("alert") + "Server not reachable"; }
   setTimeout(poll, 700);
 }

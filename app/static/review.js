@@ -397,7 +397,7 @@ function showChangeOnPdf(h, noScroll) {
     viewer.scrollTop = p.box.offsetTop + m.y0 * s - viewer.clientHeight / 4;
     if (viewer.scrollWidth > viewer.clientWidth) viewer.scrollLeft = p.box.offsetLeft + m.x0 * s - 40;
   }
-  document.querySelectorAll(".pchg.cur, .pdel.cur").forEach(e => e.classList.remove("cur"));
+  document.querySelectorAll(".pbar.cur").forEach(e => e.classList.remove("cur"));
   document.querySelectorAll(`[data-hk="${h.id}"]`).forEach(e => e.classList.add("cur"));
   openCard(h);
 }
@@ -405,7 +405,7 @@ function showChangeOnPdf(h, noScroll) {
 /* ---------------- suggestion card on the PDF: old and new text, Accept / Reject ---------------- */
 // Opens under the change when Claude's edit lands, or when you click a change on the PDF. The file already
 // holds the new text (so the PDF shows it); Reject puts the old text back.
-const CARD_W = 360;
+const CARD_W = 400;
 function openCard(h) {
   if (!H.card) {
     const e = el("div", "sugg");
@@ -413,8 +413,7 @@ function openCard(h) {
     e.addEventListener("click", ev => {
       const a = ev.target.closest("[data-a]"), c = H.card; if (!a || !c) return;
       ({ accept: () => acceptHunk(c.h, true), revert: () => revertHunk(c.h, true), prev: () => gotoHunk(-1, { noFocus: true }),
-         next: () => gotoHunk(1, { noFocus: true }), src: () => focusHunk(c.h), close: closeCard,
-         view: () => { c.h.view = splitView(c.h) ? "inline" : "split"; placeCard(); } })[a.dataset.a]();
+         next: () => gotoHunk(1, { noFocus: true }), src: () => focusHunk(c.h), close: closeCard })[a.dataset.a]();
     });
     H.card = { el: e };
   }
@@ -422,30 +421,14 @@ function openCard(h) {
   placeCard();
 }
 function closeCard() { if (H.card) { H.card.el.remove(); H.card = null; } }
-// how much an edit changed, counting real words only: citation keys, labels, commands and punctuation don't count.
-// share: the part of the words that changed; runs: separate stretches of change.
-function editStats(old, now) {
-  const strip = t => t.replace(/\\(?:cite[a-z]*|[a-z]*ref|label)\*?(?:\[[^\]]*\])*\{[^}]*\}/g, " ");
-  const a = tokens(strip(old)), b = tokens(strip(now)), word = t => /^[A-Za-z0-9À-ɏ]+$/.test(t);
-  let same = 0, runs = 0, inRun = false;
-  for (const op of diffOps(a, b, 2000)) {
-    const t = op[0] === "+" ? b[op[1]] : a[op[1]];
-    if (!word(t)) continue;
-    if (op[0] === "=") { same++; inRun = false; } else if (!inRun) { runs++; inRun = true; }
-  }
-  const words = Math.max(1, a.filter(word).length, b.filter(word).length);
-  return { share: 1 - same / words, runs, words };
-}
-// A rewrite reads best as the old and new text in full; a small edit, as a word diff. Rewrite: over 40% of the words
-// changed, or changes scattered all through it (4+ stretches, more than one per 12 words). h.view: the user's own choice.
-function rewritten(old, now) { const s = editStats(old, now); return s.share > 0.4 || (s.runs >= 4 && s.runs / s.words > 1 / 12); }
-const splitView = h => h.kind === "mod" && (h.view ? h.view === "split" : rewritten(h.old.join("\n"), hunkLines(h).join("\n")));
+// the card shows the passage as readable text: the old version and the new one, each with the words that differ marked
 function cardBody(h) {
   const now = h.kind === "del" ? "" : hunkLines(h).join("\n"), old = h.old.join("\n");
-  if (h.kind === "del") return `<del>${esc(old)}</del>`;
-  if (h.kind === "add") return `<ins>${esc(now)}</ins>`;
-  if (splitView(h)) return `<div class="lab">Before</div><div class="old">${esc(old)}</div><div class="lab">After</div><div>${esc(now)}</div>`;
-  return wordChunks(old, now).map(c => c.t === "=" ? esc(c.s) : c.t === "-" ? `<del>${esc(c.s)}</del>` : `<ins>${esc(c.s)}</ins>`).join("");
+  const block = (cls, label, html) => `<div class="blk ${cls}"><div class="lab">${label}</div><div class="txt">${html || "<em>(empty)</em>"}</div></div>`;
+  if (h.kind === "add") return block("after", "Added", proseCompare("", now)[1]);
+  if (h.kind === "del") return block("before", "Removed", proseCompare(old, "")[0]);
+  const [a, b] = proseCompare(old, now);
+  return block("before", "Before", a) + block("after", "After", b);
 }
 function placeCard() {   // (re)draw the card under its change; called whenever the marks or the zoom change
   const c = H.card; if (!c) return;
@@ -457,8 +440,8 @@ function placeCard() {   // (re)draw the card under its change; called whenever 
   c.el.innerHTML = `<div class="sh"><b>Claude</b><span class="grow">${esc(base(h.path))}:${r[0] + 1} · ${timeAgo(h.time)}</span>
     ${H.list.length > 1 ? `<span class="pos">${H.list.indexOf(h) + 1}/${H.list.length}</span><button class="ib" data-a="prev" title="Previous edit ([)">${icon("up")}</button><button class="ib" data-a="next" title="Next edit (])">${icon("down")}</button>` : ""}
     <button class="ib" data-a="close" title="Close (Esc)">${icon("x")}</button></div>
-    <div class="sb${splitView(h) ? " split" : ""}">${cardBody(h)}</div>
-    <div class="sf"><a data-a="src">Show in source</a>${h.kind === "mod" ? `<a data-a="view">${splitView(h) ? "Word changes" : "Before and after"}</a>` : ""}<span class="grow"></span>
+    <div class="cmp">${cardBody(h)}</div>
+    <div class="sf"><a data-a="src">Show in source</a><span class="grow"></span>
     <button class="btn small" data-a="revert" title="Put the old text back (⇧⌥⌫)">${icon("undo")} Reject</button>
     <button class="btn small primary" data-a="accept" title="Keep Claude's edit (⌥↩)">${icon("check")} Accept</button></div>`;
   if (c.el.parentNode !== p.box) p.box.appendChild(c.el);

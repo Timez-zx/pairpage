@@ -142,6 +142,26 @@ def read_state():
         return {}
 
 
+def aux_refs():
+    """Citation numbers and label numbers as the last build printed them, from <main>.aux (and the .aux files it pulls in)."""
+    cites, labels, seen = {}, {}, set()
+
+    def read(rel):
+        path = os.path.join(PAPER, rel)
+        if path in seen or not os.path.isfile(path):
+            return
+        seen.add(path)
+        for t in open(path, encoding="utf-8", errors="replace"):
+            if m := re.match(r"\\bibcite\{([^}]*)\}\{([^}]*)\}", t):
+                cites[m[1]] = m[2]
+            elif m := re.match(r"\\newlabel\{([^}]*)\}\{\{([^}]*)\}\{([^}]*)\}(?:\{.*?\}\{([A-Za-z*]+))?", t):
+                labels[m[1]] = {"num": m[2], "page": m[3], "type": m[4] or ""}
+            elif m := re.match(r"\\@input\{([^}]*)\}", t):
+                read(m[1])
+    read(STEM + ".aux")
+    return {"cites": cites, "labels": labels}
+
+
 def status():
     return {"mtime": os.path.getmtime(PDF) if os.path.exists(PDF) else 0, "sources": sources(), **build}
 
@@ -204,6 +224,8 @@ class H(http.server.BaseHTTPRequestHandler):
                        "file": st.get("file"), "pdf": st.get("pdfSelection"), "source": st.get("selection"),
                        "pending": st.get("pendingEdits") or [], "reviews": new,
                        "build": {k: build[k] for k in ("running", "ok", "errors")}})
+        elif u.path == "/refs":  # for the suggestion card: \\cite and \\ref as the PDF numbers them
+            self.send(aux_refs())
         elif u.path == "/main":
             self.send({"main": MAIN, "name": os.path.basename(PAPER)})
         elif u.path == "/src":

@@ -497,16 +497,30 @@ async function toPdf() {
 /* ---------------- overlays ---------------- */
 const pct = (e, p, x0, y0, x1, y1) => Object.assign(e.style, { left: x0 / p.w * 100 + "%", top: y0 / p.h * 100 + "%", width: Math.max(0, x1 - x0) / p.w * 100 + "%", height: Math.max(0, y1 - y0) / p.h * 100 + "%" });
 function renderChangeMarks() {
+  // The PDF shows where each edit is, not what changed (the card does): a slim bar in the margin beside its lines,
+  // one per page and column, at the column's left edge.
   for (const p of PV.pages) p.chg.replaceChildren();
+  const left = new Map();   // page:column -> left edge of the text in that column
+  const colLeft = (pg, col) => {
+    const k = pg + ":" + col;
+    if (!left.has(k)) { const p = PV.pages[pg - 1], xs = (PV.words || []).filter(w => w.page === pg && (w.x0 < p.w / 2 ? 0 : 1) === col).map(w => w.x0); left.set(k, xs.length ? Math.min(...xs) : null); }
+    return left.get(k);
+  };
+  const bars = new Map();
   for (const m of H.marks) {
     const p = PV.pages[m.page - 1]; if (!p) continue;
+    const col = m.x0 < p.w / 2 ? 0 : 1, k = `${m.h.id}:${m.page}:${col}`, b = bars.get(k);
+    if (b) { b.x = Math.min(b.x, m.x0); b.y0 = Math.min(b.y0, m.y0); b.y1 = Math.max(b.y1, m.y1); }
+    else bars.set(k, { h: m.h, p, page: m.page, col, x: m.x0, y0: m.y0, y1: m.y1 });
+  }
+  for (const b of bars.values()) {
+    const x = Math.min(b.x, colLeft(b.page, b.col) ?? b.x) - 4;
     const e = document.createElement("div");
-    e.className = m.kind === "del" ? "pdel" : m.kind === "box" ? "pchg pbox" : "pchg";
-    e.dataset.hk = m.h.id;
-    if (m.kind === "del") pct(e, p, m.x0, m.y0, m.x0, m.y1); else pct(e, p, m.x0, m.y0, m.x1, m.y1);
-    e.title = m.kind === "del" ? "Removed: " + m.text : m.kind === "box" ? "Claude edited the source here" : "Added by Claude";
-    if (H.cur === m.h) e.classList.add("cur");
-    p.chg.appendChild(e);
+    e.className = "pbar" + (H.cur === b.h ? " cur" : "");
+    e.dataset.hk = b.h.id;
+    e.title = "Claude's edit: click to review";
+    pct(e, b.p, x - 7, b.y0, x, b.y1);
+    b.p.chg.appendChild(e);
   }
   const n = H.list.length;
   $("#chglabel").textContent = n ? `${n} edit${n > 1 ? "s" : ""}` : "";
