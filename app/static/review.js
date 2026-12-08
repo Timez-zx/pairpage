@@ -413,7 +413,8 @@ function openCard(h) {
     e.addEventListener("click", ev => {
       const a = ev.target.closest("[data-a]"), c = H.card; if (!a || !c) return;
       ({ accept: () => acceptHunk(c.h, true), revert: () => revertHunk(c.h, true), prev: () => gotoHunk(-1, { noFocus: true }),
-         next: () => gotoHunk(1, { noFocus: true }), src: () => focusHunk(c.h), close: closeCard })[a.dataset.a]();
+         next: () => gotoHunk(1, { noFocus: true }), src: () => focusHunk(c.h), close: closeCard,
+         view: () => { c.h.view = splitView(c.h) ? "inline" : "split"; placeCard(); } })[a.dataset.a]();
     });
     H.card = { el: e };
   }
@@ -421,10 +422,21 @@ function openCard(h) {
   placeCard();
 }
 function closeCard() { if (H.card) { H.card.el.remove(); H.card = null; } }
+// share of the words an edit changed, from 0 (none) to 1 (all)
+function changedShare(old, now) {
+  const a = tokens(old), b = tokens(now), word = t => /\S/.test(t);
+  let same = 0;
+  for (const op of diffOps(a, b, 2000)) if (op[0] === "=" && word(a[op[1]])) same++;
+  return 1 - same / Math.max(1, a.filter(word).length, b.filter(word).length);
+}
+// a rewrite (more than half the words changed) reads best as the old and new text in full; a small edit, as a word diff.
+// h.view is the user's own choice for this edit.
+const splitView = h => h.kind === "mod" && (h.view ? h.view === "split" : changedShare(h.old.join("\n"), hunkLines(h).join("\n")) > 0.5);
 function cardBody(h) {
   const now = h.kind === "del" ? "" : hunkLines(h).join("\n"), old = h.old.join("\n");
   if (h.kind === "del") return `<del>${esc(old)}</del>`;
   if (h.kind === "add") return `<ins>${esc(now)}</ins>`;
+  if (splitView(h)) return `<div class="lab">Before</div><div class="old">${esc(old)}</div><div class="lab">After</div><div>${esc(now)}</div>`;
   return wordChunks(old, now).map(c => c.t === "=" ? esc(c.s) : c.t === "-" ? `<del>${esc(c.s)}</del>` : `<ins>${esc(c.s)}</ins>`).join("");
 }
 function placeCard() {   // (re)draw the card under its change; called whenever the marks or the zoom change
@@ -437,8 +449,8 @@ function placeCard() {   // (re)draw the card under its change; called whenever 
   c.el.innerHTML = `<div class="sh"><b>Claude</b><span class="grow">${esc(base(h.path))}:${r[0] + 1} · ${timeAgo(h.time)}</span>
     ${H.list.length > 1 ? `<span class="pos">${H.list.indexOf(h) + 1}/${H.list.length}</span><button class="ib" data-a="prev" title="Previous edit ([)">${icon("up")}</button><button class="ib" data-a="next" title="Next edit (])">${icon("down")}</button>` : ""}
     <button class="ib" data-a="close" title="Close (Esc)">${icon("x")}</button></div>
-    <div class="sb">${cardBody(h)}</div>
-    <div class="sf"><a data-a="src">Show in source</a><span class="grow"></span>
+    <div class="sb${splitView(h) ? " split" : ""}">${cardBody(h)}</div>
+    <div class="sf"><a data-a="src">Show in source</a>${h.kind === "mod" ? `<a data-a="view">${splitView(h) ? "Word changes" : "Before and after"}</a>` : ""}<span class="grow"></span>
     <button class="btn small" data-a="revert" title="Put the old text back (⇧⌥⌫)">${icon("undo")} Reject</button>
     <button class="btn small primary" data-a="accept" title="Keep Claude's edit (⌥↩)">${icon("check")} Accept</button></div>`;
   if (c.el.parentNode !== p.box) p.box.appendChild(c.el);
