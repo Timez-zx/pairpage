@@ -1,7 +1,6 @@
 // Startup: restore the layout, load every source, then poll the server.
 (async () => {
-  const side = store.get("side", null);
-  if (side === false || (side === null && innerWidth <= 1000)) document.body.classList.add("noside");
+  if (store.get("side", false) !== true) document.body.classList.add("noside");   // the sidebar starts hidden: ⌘B or the top-left button
   showView(store.get("view", "files"));
   toggleChanges(store.get("showchg", true));
   setShare(shareOn);

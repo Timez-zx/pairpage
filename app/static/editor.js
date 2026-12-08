@@ -99,7 +99,7 @@ function renderTree() {
 $("#tree").addEventListener("click", e => {
   const r = e.target.closest(".row"); if (!r) return;
   if (r.dataset.dir) { const d = r.dataset.dir; collapsed.has(d) ? collapsed.delete(d) : collapsed.add(d); store.set("collapsed", [...collapsed]); renderTree(); }
-  else openFile(r.dataset.p);
+  else { openFile(r.dataset.p); if (sideFloats()) toggleSide(); }
 });
 
 // sidebar views
@@ -271,6 +271,9 @@ $("#pal").addEventListener("mousedown", e => { if (e.target.id === "pal") closeP
 
 function toggleSide() { document.body.classList.toggle("noside"); store.set("side", !document.body.classList.contains("noside")); }
 $("#tgside").onclick = toggleSide;
+// in narrower windows the sidebar floats over the editor; a click anywhere else puts it away
+const sideFloats = () => !document.body.classList.contains("noside") && getComputedStyle($("#side")).position === "absolute";
+document.addEventListener("mousedown", e => { if (sideFloats() && !e.target.closest("#side, #tgside, #revpill, #menu")) toggleSide(); });
 $("#quick").onclick = palette;
 $("#savebtn").onclick = () => saveAll();
 $("#helpbtn").onclick = e => { e.stopPropagation(); const h = $("#help"); h.style.display = h.style.display === "block" ? "none" : "block"; };

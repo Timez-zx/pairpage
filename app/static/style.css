@@ -276,7 +276,7 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 #main { position: relative; }
 #edpane { min-width: 200px; }
 #pdfpane { min-width: 200px; }
-@media (max-width: 900px) {   /* narrow windows (e.g. the app's side pane): the sidebar floats over the editor */
+@media (max-width: 1280px) {   /* narrower windows (e.g. the app's Browser pane): the sidebar floats over the editor */
   #side { position: absolute; left: 0; top: 0; bottom: 0; z-index: 30; box-shadow: 6px 0 22px rgba(0,0,0,.18); }
 }
 
