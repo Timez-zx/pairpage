@@ -294,68 +294,22 @@ def show(rev, path):
     return (out or "").replace("\r\n", "\n").replace("\r", "\n")
 
 
-def blame(frm, to, path, reverse=False):
-    """For each line of `path` at `to`: the commit in frm..to that wrote it (None: older than frm). With reverse,
-    for each line at `frm`: the last commit that still had it."""
-    out = git("blame", "--line-porcelain", *(["--reverse"] if reverse else []), to if frm == EMPTY_TREE else f"{frm}..{to}", "--", path)
-    if out is None:
-        return None
-    who, sha, boundary = [], None, False
-    for line in out.split("\n"):
-        if re.match(r"^[0-9a-f]{40} \d+ \d+", line):
-            sha, boundary = line[:40], False
-        elif line == "boundary":
-            boundary = True
-        elif line.startswith("\t"):
-            who.append(sha if reverse or not boundary else None)
-    return who
-
-
 def hist_diff(q):
-    """The paper's sources before and after one commit (?commit=) or a range (?from=&to=), with who wrote each new line."""
-    if q.get("commit"):
-        if not REV.match(q["commit"]):
-            return None
-        to = resolve(q["commit"]); frm = to and resolve(to + "^")
-    else:
-        if not (REV.match(q.get("from", "")) and REV.match(q.get("to", "HEAD"))):
-            return None
-        frm, to = resolve(q["from"]), resolve(q.get("to", "HEAD"))
+    """The paper's sources before and after one commit (?commit=)."""
+    if not REV.match(q.get("commit", "")):
+        return None
+    to = resolve(q["commit"]); frm = to and resolve(to + "^")
     if not frm or not to:
         return None
-    rng = [to] if frm == EMPTY_TREE else [f"{frm}..{to}"]
-    log = git("log", "--no-merges", "--name-only", "--relative", "--format=%x1e%H%x1f%an%x1f%at%x1f%s", *rng, "--", *PATHSPEC) or ""
-    commits, touched = [], {}
-    for rec in log.split("\x1e")[1:]:
-        top, _, body = rec.partition("\n")
-        h, an, at, s = (top.split("\x1f") + [""] * 4)[:4]
-        commits.append({"hash": h, "author": an, "time": int(at or 0), "subject": s})
-        for p in body.split():
-            touched.setdefault(p, []).append(len(commits) - 1)
-    index = {c["hash"]: i for i, c in enumerate(commits)}
-    children = {}   # for deleted lines: the commit after the last one that had a line removed it
-    if not q.get("commit") and frm != EMPTY_TREE:
-        for line in (git("rev-list", "--parents", f"{frm}..{to}") or "").splitlines():
-            c, *ps = line.split()
-            for par in ps:
-                children.setdefault(par, []).append(c)
+    top = git("log", "-1", "--format=%H%x1f%an%x1f%at%x1f%s", to)
+    h, an, at, s = ((top or "").strip().split("\x1f") + [""] * 4)[:4]
     names = (git("diff", "--no-renames", "--name-only", "--relative", frm, to, "--", *PATHSPEC) or "").split("\n")
     out = []
     for p in [x for x in names if x and os.path.splitext(x)[1] in EDITABLE]:
         old, new = show(frm, p), show(to, p)
-        if len(old) + len(new) > 4_000_000:
-            continue
-        who = gone = None
-        if not q.get("commit") and new:
-            w = blame(frm, to, p)
-            who = [index.get(s, -1) if s else -1 for s in w] if w is not None else None
-        if not q.get("commit") and old and frm != EMPTY_TREE:
-            w = blame(frm, to, p, reverse=True)
-            mine = set(touched.get(p, []))
-            pick = lambda s: next((index[c] for c in children.get(s, []) if index.get(c) in mine), -1)
-            gone = [-1 if s == to else pick(s) for s in w] if w is not None else None
-        out.append({"path": p, "old": old, "new": new, "who": who, "gone": gone, "touch": touched.get(p, [])})
-    return {"from": frm, "to": to, "commits": commits, "files": out}
+        if len(old) + len(new) <= 4_000_000:
+            out.append({"path": p, "old": old, "new": new})
+    return {"from": frm, "to": to, "commits": [{"hash": h, "author": an, "time": int(at or 0), "subject": s}], "files": out}
 
 
 class H(http.server.BaseHTTPRequestHandler):

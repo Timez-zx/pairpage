@@ -325,7 +325,7 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 .hpull .t { font-size: 12.5px; font-weight: 600; }
 .hpull .t .m { font-weight: 400; color: var(--faint); }
 .hpull .m { font-size: 11px; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.hpull .m .wdot, .hxh .wdot, .sugg.hist .sh .wdot { margin-top: 0; }
+.hpull .m .wdot, .sugg.hist .sh .wdot { margin-top: 0; }
 .hc { display: flex; gap: 8px; padding: 7px 8px; border-radius: 7px; cursor: pointer; align-items: flex-start; position: relative; }
 .hc:hover { background: var(--hover); }
 .hc .body { flex: 1; min-width: 0; }
@@ -339,7 +339,6 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 .n-add { color: var(--add); } .n-del { color: var(--del); }
 .hcount { padding: 2px 8px 2px; font-size: 11px; color: var(--faint); }
 .hgrp { margin-top: 6px; }
-#v-history .item .wdot { margin-top: 5px; }
 .hist-layer { z-index: 4; }
 .hbar { position: absolute; pointer-events: auto; cursor: pointer; }
 .hbar::after { content: ""; position: absolute; top: 0; bottom: 0; right: 1px; width: 3px; border-radius: 2px; background: var(--who); opacity: .7; }
@@ -357,12 +356,5 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 .hc.sel, .hpull.sel { background: var(--accent-soft); }
 .hpull.sel { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .hc .since.on { opacity: 1; background: var(--accent); border-color: var(--accent); color: #fff; }
-.hx { margin: 2px 0 10px 12px; padding: 4px 0 2px 4px; border-left: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); }
-.hxh { padding: 2px 8px 4px; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.hcm { display: block; width: fit-content; max-width: 100%; margin-top: 4px; padding: 1px 7px 1px 6px; border-radius: 9px; font-size: 10.5px; line-height: 16px;
-  color: var(--muted); background: color-mix(in srgb, var(--who) 11%, transparent); border-left: 3px solid var(--who); cursor: pointer;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hcm:hover { color: var(--text); background: color-mix(in srgb, var(--who) 20%, transparent); }
-.hcm b { font-weight: 600; color: var(--faint); margin-left: 4px; }
-#v-history .item.same { background: color-mix(in srgb, var(--accent) 7%, transparent); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 50%, transparent); }
+.hx { margin: 0 0 8px 12px; padding: 2px 0 2px 4px; border-left: 2px solid color-mix(in srgb, var(--who) 50%, transparent); }
 .hbar.same::after { opacity: 1; width: 5px; }
