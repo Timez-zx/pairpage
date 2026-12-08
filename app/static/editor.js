@@ -104,8 +104,10 @@ $("#tree").addEventListener("click", e => {
 
 // sidebar views
 function showView(v) {
+  const wasHist = !$("#v-history").hidden;
   document.querySelectorAll(".stabs button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
   document.querySelectorAll(".view").forEach(el => el.hidden = el.id !== "v-" + v);
+  if (v === "history" || wasHist) historyShown(v === "history");
   store.set("view", v);
   if (v === "outline") renderOutline();
   if (v === "review") renderReview();

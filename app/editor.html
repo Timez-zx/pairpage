@@ -28,10 +28,12 @@
       <button data-view="files">Files</button>
       <button data-view="outline">Outline</button>
       <button data-view="review">Review <span class="cnt" id="rcnt" hidden></span></button>
+      <button data-view="history">History</button>
     </div>
     <div class="view" id="v-files"><div class="vh">FILES</div><div id="tree"></div></div>
     <div class="view" id="v-outline" hidden></div>
     <div class="view" id="v-review" hidden></div>
+    <div class="view" id="v-history" hidden></div>
   </aside>
   <section id="edpane">
     <div id="tabs"></div>
@@ -55,6 +57,12 @@
       <span class="sep"></span>
       <button class="ib" id="tarea" title="Zoom to an area: drag a box (or Shift-drag anytime)"><svg class="i" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg></button>
       <button class="ib" id="tloupe" title="Magnifier (or hold ⌥ Option)"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/><circle cx="10.5" cy="10.5" r="2.5"/></svg></button>
+      <div id="histnav" hidden title="Changes from the History view: [ and ] step through them">
+        <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="histlabel"></span>
+        <button class="ib" id="hprev" title="Previous change ([)"><svg class="i" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+        <button class="ib" id="hnext" title="Next change (])"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="ib" id="hclose" title="Stop showing these changes"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
       <div id="chgnav" hidden>
         <button class="ib" id="cprev" title="Previous edit by Claude ([)"><svg class="i" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
         <span id="chglabel"></span>
@@ -113,6 +121,7 @@
 <script src="/static/review.js"></script>
 <script src="/static/viewer.js"></script>
 <script src="/static/writing.js"></script>
+<script src="/static/history.js"></script>
 <script src="/static/main.js"></script>
 </body>
 </html>

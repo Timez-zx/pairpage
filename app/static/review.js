@@ -407,6 +407,7 @@ function showChangeOnPdf(h, noScroll) {
 // holds the new text (so the PDF shows it); Reject puts the old text back.
 const CARD_W = 400;
 function openCard(h) {
+  closeHistCard();   // one card at a time
   if (!H.card) {
     const e = el("div", "sugg");
     e.addEventListener("mousedown", ev => { if (ev.target.closest("button, a")) ev.preventDefault(); });
@@ -422,13 +423,19 @@ function openCard(h) {
 }
 function closeCard() { if (H.card) { H.card.el.remove(); H.card = null; } }
 // the card shows the passage as readable text: the old version and the new one, each with the words that differ marked
-function cardBody(h) {
-  const now = h.kind === "del" ? "" : hunkLines(h).join("\n"), old = h.old.join("\n");
-  const block = (cls, label, html) => `<div class="blk ${cls}"><div class="lab">${label}</div><div class="txt">${html || "<em>(empty)</em>"}</div></div>`;
-  if (h.kind === "add") return block("after", "Added", proseCompare("", now)[1]);
-  if (h.kind === "del") return block("before", "Removed", proseCompare(old, "")[0]);
-  const [a, b] = proseCompare(old, now);
+const cardBody = h => compareBlocks(h.kind === "add" ? "" : h.old.join("\n"), h.kind === "del" ? "" : hunkLines(h).join("\n"));
+function compareBlocks(old, now, raw) {   // also used by the History view's cards; raw: show the LaTeX source
+  const cmp = raw ? rawCompare : proseCompare, r = raw ? " raw" : "";
+  const block = (cls, label, html) => `<div class="blk ${cls}${r}"><div class="lab">${label}</div><div class="txt">${html || "<em>(empty)</em>"}</div></div>`;
+  if (!old) return block("after", "Added", cmp("", now)[1]);
+  if (!now) return block("before", "Removed", cmp(old, "")[0]);
+  const [a, b] = cmp(old, now);
   return block("before", "Before", a) + block("after", "After", b);
+}
+function rawCompare(old, now) {   // the source of each side, with the tokens that differ marked
+  const A = tokens(old), B = tokens(now), ca = A.map(() => false), cb = B.map(() => false);
+  for (const op of diffOps(A, B, 3000)) { if (op[0] === "-") ca[op[1]] = true; else if (op[0] === "+") cb[op[1]] = true; }
+  return [proseHTML(A.map(t => ({ t, s: "" })), ca, "del"), proseHTML(B.map(t => ({ t, s: "" })), cb, "ins")];
 }
 function placeCard() {   // (re)draw the card under its change; called whenever the marks or the zoom change
   const c = H.card; if (!c) return;

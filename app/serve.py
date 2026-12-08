@@ -185,6 +185,179 @@ def synctex(args, all_records=False):
     return recs if all_records else (recs[0] if recs else {})
 
 
+# ---- history: the paper's git log, read only ----
+GIT_ATTR = os.path.join(HERE, "tex.gitattributes")   # turns on git's TeX hunk headers: the \section a change is in
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+PATHSPEC = ["*" + e for e in sorted(EDITABLE)]
+REV = re.compile(r"^(HEAD|[0-9a-f]{7,40})\^?$")
+HEADING = re.compile(r"\\(section|subsection|subsubsection|paragraph)\*?\{")
+LEVEL = {"section": 1, "subsection": 2, "subsubsection": 3, "paragraph": 4}
+hist_cache = {}
+
+
+def git(*args):
+    try:
+        r = subprocess.run(["git", "-C", PAPER, "-c", "core.quotepath=off", *args], capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+
+
+def heading(text):
+    """(level, title) of the first \\section-like command in text, or None."""
+    m = HEADING.search(text)
+    if not m:
+        return None
+    depth, i = 1, m.end()
+    for j in range(i, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[j], 0)
+        if depth == 0:
+            return LEVEL[m[1]], text[i:j]
+    return LEVEL[m[1]], text[i:]
+
+
+def resolve(rev):
+    if rev == EMPTY_TREE:
+        return rev
+    out = git("rev-parse", "--verify", "-q", rev + "^{commit}" if not rev.endswith("^") else rev)
+    return out.strip() if out else (EMPTY_TREE if rev.endswith("^") else None)
+
+
+def last_pull():
+    """The most recent `git pull` that moved HEAD, from the reflog: {before, after, time}."""
+    rows = [l.split("\x1f") for l in (git("reflog", "-n300", "--date=unix", "--format=%H%x1f%gd%x1f%gs") or "").splitlines()]
+    rows = [r for r in rows if len(r) == 3]
+    for i, (after, gd, gs) in enumerate(rows):
+        if not gs.startswith("pull"):
+            continue
+        j = i
+        if re.search(r"\((finish|pick|continue)\)", gs):   # pull --rebase writes several entries: go back to its start
+            while j + 1 < len(rows) and rows[j + 1][2].startswith("pull") and "(start)" not in rows[j][2]:
+                j += 1
+        if j + 1 >= len(rows) or rows[j + 1][0] == after:
+            continue
+        t = re.search(r"\{(\d+)\}", gd)
+        return {"before": rows[j + 1][0], "after": after, "time": int(t[1]) if t else 0}
+    return None
+
+
+def history(n=80):
+    """Recent commits that touched the paper's sources, newest first, with the sections each one changed."""
+    head = git("rev-parse", "HEAD")
+    if head is None:
+        return {"repo": False}
+    head = head.strip()
+    if hist_cache.get("head") != head:
+        out = git("-c", "core.attributesFile=" + GIT_ATTR, "log", f"-n{n}", "--no-merges", "-p", "-U0", "--relative",
+                  "--no-color", "--no-ext-diff", "--no-textconv", "--format=%x1e%H%x1f%an%x1f%ae%x1f%at%x1f%s", "--", *PATHSPEC) or ""
+        commits = []
+        for rec in out.split("\x1e")[1:]:
+            top, _, body = rec.partition("\n")
+            h, an, ae, at, s = (top.split("\x1f") + [""] * 5)[:5]
+            c = {"hash": h, "author": an, "email": ae, "time": int(at or 0), "subject": s, "files": [], "add": 0, "del": 0, "heads": []}
+            minus, in_hunk = None, False
+
+            def head_of(text):
+                hd = heading(text)
+                if hd and list(hd) not in c["heads"] and len(c["heads"]) < 8:
+                    c["heads"].append(list(hd))
+            for line in body.split("\n"):
+                if line.startswith("diff --git "):
+                    in_hunk = False
+                elif not in_hunk and line.startswith("--- "):
+                    minus = line[6:] if line.startswith("--- a/") else None
+                elif not in_hunk and line.startswith("+++ "):
+                    p = line[6:] if line.startswith("+++ b/") else minus
+                    if p and os.path.splitext(p)[1] in EDITABLE:
+                        c["files"].append(p)
+                elif line.startswith("@@"):
+                    in_hunk = True
+                    head_of(line.split("@@", 2)[-1])
+                elif in_hunk and line[:1] in "+-" and line:
+                    c["add" if line[0] == "+" else "del"] += 1
+                    head_of(line[1:])
+            if c["files"]:
+                commits.append(c)
+        authors = list(dict.fromkeys((git("log", "--reverse", "--format=%an") or "").splitlines()))
+        hist_cache.update(head=head, commits=commits, authors=authors)
+    pull = last_pull()
+    if pull:
+        came = set((git("rev-list", f"{pull['before']}..{pull['after']}") or "").split())
+        pull["hashes"] = [c["hash"] for c in hist_cache["commits"] if c["hash"] in came]
+    return {"repo": True, "head": head, "commits": hist_cache["commits"], "authors": hist_cache["authors"], "pull": pull}
+
+
+def show(rev, path):
+    if rev == EMPTY_TREE:
+        return ""
+    out = git("show", f"{rev}:./{path}")
+    return (out or "").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def blame(frm, to, path, reverse=False):
+    """For each line of `path` at `to`: the commit in frm..to that wrote it (None: older than frm). With reverse,
+    for each line at `frm`: the last commit that still had it."""
+    out = git("blame", "--line-porcelain", *(["--reverse"] if reverse else []), to if frm == EMPTY_TREE else f"{frm}..{to}", "--", path)
+    if out is None:
+        return None
+    who, sha, boundary = [], None, False
+    for line in out.split("\n"):
+        if re.match(r"^[0-9a-f]{40} \d+ \d+", line):
+            sha, boundary = line[:40], False
+        elif line == "boundary":
+            boundary = True
+        elif line.startswith("\t"):
+            who.append(sha if reverse or not boundary else None)
+    return who
+
+
+def hist_diff(q):
+    """The paper's sources before and after one commit (?commit=) or a range (?from=&to=), with who wrote each new line."""
+    if q.get("commit"):
+        if not REV.match(q["commit"]):
+            return None
+        to = resolve(q["commit"]); frm = to and resolve(to + "^")
+    else:
+        if not (REV.match(q.get("from", "")) and REV.match(q.get("to", "HEAD"))):
+            return None
+        frm, to = resolve(q["from"]), resolve(q.get("to", "HEAD"))
+    if not frm or not to:
+        return None
+    rng = [to] if frm == EMPTY_TREE else [f"{frm}..{to}"]
+    log = git("log", "--no-merges", "--name-only", "--relative", "--format=%x1e%H%x1f%an%x1f%at%x1f%s", *rng, "--", *PATHSPEC) or ""
+    commits, touched = [], {}
+    for rec in log.split("\x1e")[1:]:
+        top, _, body = rec.partition("\n")
+        h, an, at, s = (top.split("\x1f") + [""] * 4)[:4]
+        commits.append({"hash": h, "author": an, "time": int(at or 0), "subject": s})
+        for p in body.split():
+            touched.setdefault(p, []).append(len(commits) - 1)
+    index = {c["hash"]: i for i, c in enumerate(commits)}
+    children = {}   # for deleted lines: the commit after the last one that had a line removed it
+    if not q.get("commit") and frm != EMPTY_TREE:
+        for line in (git("rev-list", "--parents", f"{frm}..{to}") or "").splitlines():
+            c, *ps = line.split()
+            for par in ps:
+                children.setdefault(par, []).append(c)
+    names = (git("diff", "--no-renames", "--name-only", "--relative", frm, to, "--", *PATHSPEC) or "").split("\n")
+    out = []
+    for p in [x for x in names if x and os.path.splitext(x)[1] in EDITABLE]:
+        old, new = show(frm, p), show(to, p)
+        if len(old) + len(new) > 4_000_000:
+            continue
+        who = gone = None
+        if not q.get("commit") and new:
+            w = blame(frm, to, p)
+            who = [index.get(s, -1) if s else -1 for s in w] if w is not None else None
+        if not q.get("commit") and old and frm != EMPTY_TREE:
+            w = blame(frm, to, p, reverse=True)
+            mine = set(touched.get(p, []))
+            pick = lambda s: next((index[c] for c in children.get(s, []) if index.get(c) in mine), -1)
+            gone = [-1 if s == to else pick(s) for s in w] if w is not None else None
+        out.append({"path": p, "old": old, "new": new, "who": who, "gone": gone, "touch": touched.get(p, [])})
+    return {"from": frm, "to": to, "commits": commits, "files": out}
+
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -226,6 +399,11 @@ class H(http.server.BaseHTTPRequestHandler):
                        "build": {k: build[k] for k in ("running", "ok", "errors")}})
         elif u.path == "/refs":  # for the suggestion card: \\cite and \\ref as the PDF numbers them
             self.send(aux_refs())
+        elif u.path == "/history":  # the paper's git log, for the History view
+            self.send(history())
+        elif u.path == "/history/diff":
+            d = hist_diff(q)
+            self.send(d or {"error": "unknown revision"}, code=200 if d else 400)
         elif u.path == "/main":
             self.send({"main": MAIN, "name": os.path.basename(PAPER)})
         elif u.path == "/src":

@@ -317,3 +317,46 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 .sugg .sf a { color: var(--accent); cursor: pointer; font-size: 11.5px; white-space: nowrap; }
 .sugg .sf a:hover { text-decoration: underline; }
 .sugg .sf .grow { flex: 1; }
+
+/* History view: the paper's git log, its changes on the PDF in each author's color */
+.wdot { width: 8px; height: 8px; border-radius: 50%; background: var(--who, var(--faint)); flex: none; margin-top: 5px; display: inline-block; }
+.hpull { margin: 2px 2px 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; }
+.hpull:hover { background: color-mix(in srgb, var(--panel) 80%, var(--hover)); border-color: var(--faint); }
+.hpull .t { font-size: 12.5px; font-weight: 600; }
+.hpull .t .m { font-weight: 400; color: var(--faint); }
+.hpull .m { font-size: 11px; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.hpull .m .wdot, .hhead .wdot, .sugg.hist .sh .wdot { margin-top: 0; }
+.hc { display: flex; gap: 8px; padding: 7px 8px; border-radius: 7px; cursor: pointer; align-items: flex-start; position: relative; }
+.hc:hover { background: var(--hover); }
+.hc .body { flex: 1; min-width: 0; }
+.hc .t { font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hc .m { font-size: 11px; color: var(--faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hc .m b { color: var(--muted); font-weight: 600; }
+.hc .since { position: absolute; right: 6px; top: 6px; height: 22px; padding: 0 7px; font-size: 11px; opacity: 0; box-shadow: var(--shadow); }
+.hc:hover .since { opacity: 1; }
+.hsep { display: flex; align-items: center; gap: 8px; margin: 6px 8px; font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+.hsep::before, .hsep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.n-add { color: var(--add); } .n-del { color: var(--del); }
+.vh .back { height: 22px; min-width: 22px; padding: 0 3px; margin: -4px 0 -4px -6px; }
+.i.flip { transform: rotate(180deg); }
+.hhead { padding: 0 8px 8px; }
+.hhead .t { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.hhead .m { font-size: 11px; color: var(--muted); margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; }
+.hhead .who { display: inline-flex; align-items: center; gap: 4px; }
+.hcount { padding: 6px 8px 2px; font-size: 11px; color: var(--faint); border-top: 1px solid var(--border); }
+.hgrp { margin-top: 6px; }
+#v-history .item .wdot { margin-top: 5px; }
+.hist-layer { z-index: 4; }
+.hbar { position: absolute; pointer-events: auto; cursor: pointer; }
+.hbar::after { content: ""; position: absolute; top: 0; bottom: 0; right: 1px; width: 3px; border-radius: 2px; background: var(--who); opacity: .7; }
+.hbar:hover::after, .hbar.cur::after { opacity: 1; width: 4px; }
+#histnav { display: flex; align-items: center; gap: 1px; margin-left: auto; padding-left: 6px; color: var(--muted); }
+#histnav[hidden] { display: none; }
+#histnav:not([hidden]) + #chgnav { margin-left: 6px; }
+#histlabel { font-size: 12px; white-space: nowrap; padding: 0 3px 0 4px; font-variant-numeric: tabular-nums; }
+.sugg.hist .sh .wdot { margin-right: 4px; }
+.sugg.hist .sf { min-height: 38px; }
+.sugg.hist .sf .note { font-size: 11px; color: var(--warn); white-space: nowrap; }
+.sugg.hist .sf .subj { flex: 1; min-width: 0; text-align: right; font-size: 11.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#v-history .item .t.src { font: 11.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
+.sugg .blk.raw .txt { font: 11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; }

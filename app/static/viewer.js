@@ -21,7 +21,7 @@ async function loadPdf() {
     const words = await extractWords(pdf);
     if (PV.pdf !== pdf) return;
     PV.prevWords = PV.words; PV.words = words; PV.wordsMtime = mt; PV.range = pageRanges(words); clearSel();
-    computePdfChanges();
+    computePdfChanges(); computeHistMarks();
   } catch (e) { console.warn(e); } finally { loadingPdf = false; }
 }
 
@@ -83,13 +83,13 @@ function buildPages(sizes) {
   pagesEl.replaceChildren();
   PV.pages = sizes.map((s, i) => {
     const box = document.createElement("div"); box.className = "page"; box.dataset.n = i + 1;
-    box.innerHTML = `<span class="pnum">${i + 1}</span><div class="layer chg-layer"></div><div class="layer sel-layer"></div>`;
+    box.innerHTML = `<span class="pnum">${i + 1}</span><div class="layer chg-layer"></div><div class="layer hist-layer"></div><div class="layer sel-layer"></div>`;
     pagesEl.appendChild(box);
-    return { w: s.w, h: s.h, box, chg: box.querySelector(".chg-layer"), sel: box.querySelector(".sel-layer"), canvas: null, rs: 0, rv: 0, task: null, want: null, hi: null };
+    return { w: s.w, h: s.h, box, chg: box.querySelector(".chg-layer"), hist: box.querySelector(".hist-layer"), sel: box.querySelector(".sel-layer"), canvas: null, rs: 0, rv: 0, task: null, want: null, hi: null };
   });
   computeScale(); layout();
   viewer.scrollTop = top && anchor <= PV.pages.length ? top : 0;
-  renderChangeMarks();
+  renderChangeMarks(); drawHistMarks();
 }
 
 function computeScale() {
@@ -100,7 +100,7 @@ function computeScale() {
 }
 function layout() {
   for (const p of PV.pages) { p.box.style.width = p.w * PV.scale + "px"; p.box.style.height = p.h * PV.scale + "px"; }
-  updateZoomUI(); placeCard();
+  updateZoomUI(); placeCard(); placeHistCard();
 }
 function updateZoomUI() {
   const sel = $("#zoomsel"), pct = Math.round(PV.scale / CSS_UNITS * 100), cust = $("#zcustom");
@@ -225,11 +225,10 @@ addEventListener("keydown", e => {
   else if (e.key === "Alt") { if (lastMouse) showLoupe(lastMouse.clientX, lastMouse.clientY); }
   else if (SEL && mod && e.key.toLowerCase() === "c") { e.preventDefault(); copySel(); }
   else if (e.key.toLowerCase() === "h" && !mod) { e.preventDefault(); toggleChanges(); }
-  else if (e.key === "]" && !mod) { e.preventDefault(); gotoHunk(1, { noFocus: true }); }
-  else if (e.key === "[" && !mod) { e.preventDefault(); gotoHunk(-1, { noFocus: true }); }
+  else if ((e.key === "]" || e.key === "[") && !mod) { e.preventDefault(); const d = e.key === "]" ? 1 : -1; !H.list.length && histOn() ? stepHist(d) : gotoHunk(d, { noFocus: true }); }
   else if (H.card && e.altKey && e.key === "Enter") { e.preventDefault(); acceptHunk(H.card.h, true); }
   else if (H.card && e.altKey && e.shiftKey && e.key === "Backspace") { e.preventDefault(); revertHunk(H.card.h, true); }
-  else if (e.key === "Escape") { if (H.card) closeCard(); else if (SEL) clearSel(); else setTool(null); }
+  else if (e.key === "Escape") { if (H.card) closeCard(); else if (HI.card) closeHistCard(); else if (SEL) clearSel(); else setTool(null); }
 });
 addEventListener("keyup", e => {
   if (e.key === " ") { spaceDown = false; viewer.classList.remove("grab"); }
@@ -261,6 +260,7 @@ viewer.addEventListener("mousedown", e => {
   if (e.target.closest(".sugg")) return;
   viewer.focus({ preventScroll: true });
   if (H.card && !e.target.closest("[data-hk]")) closeCard();   // a click elsewhere closes the edit card
+  if (HI.card && !e.target.closest("[data-hi]")) closeHistCard();
   dragged = false;
   if (spaceDown || e.button === 1) {
     e.preventDefault(); pan = { x: e.clientX, y: e.clientY, l: viewer.scrollLeft, t: viewer.scrollTop }; viewer.classList.add("grabbing"); return;
@@ -496,32 +496,47 @@ async function toPdf() {
 
 /* ---------------- overlays ---------------- */
 const pct = (e, p, x0, y0, x1, y1) => Object.assign(e.style, { left: x0 / p.w * 100 + "%", top: y0 / p.h * 100 + "%", width: Math.max(0, x1 - x0) / p.w * 100 + "%", height: Math.max(0, y1 - y0) / p.h * 100 + "%" });
-function renderChangeMarks() {
-  // The PDF shows where each edit is, not what changed (the card does): a slim bar in the margin beside its lines,
-  // one per page and column, at the column's left edge.
-  for (const p of PV.pages) p.chg.replaceChildren();
+// slim bars in the left margin, one per change, page and column, at the column's left edge (shift: px further left;
+// gap: split a change's bar where its lines are further apart than this, in PDF points)
+function marginBars(marks, layer, shift, gap, make) {
+  for (const p of PV.pages) p[layer].replaceChildren();
   const left = new Map();   // page:column -> left edge of the text in that column
   const colLeft = (pg, col) => {
     const k = pg + ":" + col;
     if (!left.has(k)) { const p = PV.pages[pg - 1], xs = (PV.words || []).filter(w => w.page === pg && (w.x0 < p.w / 2 ? 0 : 1) === col).map(w => w.x0); left.set(k, xs.length ? Math.min(...xs) : null); }
     return left.get(k);
   };
-  const bars = new Map();
-  for (const m of H.marks) {
+  const groups = new Map();
+  for (const m of marks) {
     const p = PV.pages[m.page - 1]; if (!p) continue;
-    const col = m.x0 < p.w / 2 ? 0 : 1, k = `${m.h.id}:${m.page}:${col}`, b = bars.get(k);
-    if (b) { b.x = Math.min(b.x, m.x0); b.y0 = Math.min(b.y0, m.y0); b.y1 = Math.max(b.y1, m.y1); }
-    else bars.set(k, { h: m.h, p, page: m.page, col, x: m.x0, y0: m.y0, y1: m.y1 });
+    const col = m.x0 < p.w / 2 ? 0 : 1, k = `${m.key}:${m.page}:${col}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push({ m, p, page: m.page, col, x: m.x0, y0: m.y0, y1: m.y1 });
   }
-  for (const b of bars.values()) {
-    const x = Math.min(b.x, colLeft(b.page, b.col) ?? b.x) - 4;
-    const e = document.createElement("div");
-    e.className = "pbar" + (H.cur === b.h ? " cur" : "");
-    e.dataset.hk = b.h.id;
-    e.title = "Claude's edit: click to review";
+  const bars = [];
+  for (const g of groups.values()) {
+    g.sort((a, b) => a.y0 - b.y0);
+    let b = null;
+    for (const s of g) {
+      if (b && (gap == null || s.y0 <= b.y1 + gap)) { b.x = Math.min(b.x, s.x); b.y1 = Math.max(b.y1, s.y1); }
+      else bars.push(b = { ...s });
+    }
+  }
+  for (const b of bars) {
+    const x = Math.min(b.x, colLeft(b.page, b.col) ?? b.x) - 4 - shift, e = make(b);
     pct(e, b.p, x - 7, b.y0, x, b.y1);
-    b.p.chg.appendChild(e);
+    b.p[layer].appendChild(e);
   }
+}
+function renderChangeMarks() {
+  // The PDF shows where each of Claude's edits is, not what changed (the card does).
+  marginBars(H.marks.map(m => ({ ...m, key: m.h.id })), "chg", 0, null, b => {
+    const e = document.createElement("div");
+    e.className = "pbar" + (H.cur === b.m.h ? " cur" : "");
+    e.dataset.hk = b.m.h.id;
+    e.title = "Claude's edit: click to review";
+    return e;
+  });
   const n = H.list.length;
   $("#chglabel").textContent = n ? `${n} edit${n > 1 ? "s" : ""}` : "";
   placeCard();
