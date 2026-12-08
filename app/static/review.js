@@ -422,16 +422,24 @@ function openCard(h) {
   placeCard();
 }
 function closeCard() { if (H.card) { H.card.el.remove(); H.card = null; } }
-// share of the words an edit changed, from 0 (none) to 1 (all)
-function changedShare(old, now) {
-  const a = tokens(old), b = tokens(now), word = t => /\S/.test(t);
-  let same = 0;
-  for (const op of diffOps(a, b, 2000)) if (op[0] === "=" && word(a[op[1]])) same++;
-  return 1 - same / Math.max(1, a.filter(word).length, b.filter(word).length);
+// how much an edit changed, counting real words only: citation keys, labels, commands and punctuation don't count.
+// share: the part of the words that changed; runs: separate stretches of change.
+function editStats(old, now) {
+  const strip = t => t.replace(/\\(?:cite[a-z]*|[a-z]*ref|label)\*?(?:\[[^\]]*\])*\{[^}]*\}/g, " ");
+  const a = tokens(strip(old)), b = tokens(strip(now)), word = t => /^[A-Za-z0-9À-ɏ]+$/.test(t);
+  let same = 0, runs = 0, inRun = false;
+  for (const op of diffOps(a, b, 2000)) {
+    const t = op[0] === "+" ? b[op[1]] : a[op[1]];
+    if (!word(t)) continue;
+    if (op[0] === "=") { same++; inRun = false; } else if (!inRun) { runs++; inRun = true; }
+  }
+  const words = Math.max(1, a.filter(word).length, b.filter(word).length);
+  return { share: 1 - same / words, runs, words };
 }
-// a rewrite (more than half the words changed) reads best as the old and new text in full; a small edit, as a word diff.
-// h.view is the user's own choice for this edit.
-const splitView = h => h.kind === "mod" && (h.view ? h.view === "split" : changedShare(h.old.join("\n"), hunkLines(h).join("\n")) > 0.5);
+// A rewrite reads best as the old and new text in full; a small edit, as a word diff. Rewrite: over 40% of the words
+// changed, or changes scattered all through it (4+ stretches, more than one per 12 words). h.view: the user's own choice.
+function rewritten(old, now) { const s = editStats(old, now); return s.share > 0.4 || (s.runs >= 4 && s.runs / s.words > 1 / 12); }
+const splitView = h => h.kind === "mod" && (h.view ? h.view === "split" : rewritten(h.old.join("\n"), hunkLines(h).join("\n")));
 function cardBody(h) {
   const now = h.kind === "del" ? "" : hunkLines(h).join("\n"), old = h.old.join("\n");
   if (h.kind === "del") return `<del>${esc(old)}</del>`;

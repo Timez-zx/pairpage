@@ -25,7 +25,7 @@ Use texvibe in a session on your own computer. Remote (SSH) sessions are not sup
 In your paper's project, type `/texvibe:open`, or ask Claude to open the paper editor. Claude finds the main `.tex`, checks TeX, and opens the editor. In the desktop app it opens in the Browser pane; elsewhere you get a localhost URL.
 
 - **Ask about a passage:** drag over PDF text, or drag on blank space to box a figure, then write in chat. The selection goes with your message, with `file:line`.
-- **Review edits:** each change Claude makes is marked on the PDF and in the source. A card shows the changed words, or the old and new text in full when Claude rewrote most of the passage; a link in the card switches between the two. Accept with ⌥↩, reject with ⇧⌥⌫, and move between edits with `]` and `[`. Claude hears what you accepted and rejected with your next message.
+- **Review edits:** each change Claude makes is marked on the PDF and in the source. A card shows the changed words, or the old and new text in full when Claude rewrote the passage; a link in the card switches between the two. Accept with ⌥↩, reject with ⇧⌥⌫, and move between edits with `]` and `[`. Claude hears what you accepted and rejected with your next message.
 - **Changes from others:** a `git pull` or another editor's save loads straight into the editor, without a card, so a co-author's text never shows up as Claude's edit.
 - **Jump to the source:** double-click the PDF.
 - **Other mouse actions:** ⌘C copies PDF text, and Shift+drag zooms to an area.
