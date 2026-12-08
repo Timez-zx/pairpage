@@ -10,7 +10,7 @@ for agents that cannot mark their edits.
 
 usage: python3 serve.py <paper_dir> <main.tex> [port] [--review-all]   # port: $PORT, else the first free one from 5190
 """
-import atexit, collections, hashlib, http.server, json, os, re, signal, subprocess, sys, tempfile, threading, time, urllib.parse
+import atexit, collections, hashlib, http.server, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.parse
 from common import REG_DIR, free_port, tex_env, write_json
 
 REVIEW_ALL = "--review-all" in sys.argv
@@ -312,6 +312,113 @@ def hist_diff(q):
     return {"from": frm, "to": to, "commits": [{"hash": h, "author": an, "time": int(at or 0), "subject": s}], "files": out}
 
 
+# ---- the changes typeset into the PDF (latexdiff): removed words struck through in red, added ones underlined in
+# green. Built outside the paper folder, cached per range (and per DIFF_STYLE: bump it when restyle() changes).
+DIFF_STYLE = 2
+DIFF_ROOT = os.path.join(tempfile.gettempdir(), "texvibe-diff", hashlib.sha1(PAPER.encode()).hexdigest()[:10] + f"-v{DIFF_STYLE}")
+DIFF_KEY = re.compile(r"^[0-9a-f]{40}-[0-9a-f]{40}$")
+DIFF_KEEP = 12
+diff_locks = collections.defaultdict(threading.Lock)
+
+
+def write_tree(rev, d):
+    """The paper's sources at rev (and the current .bbl, so the bibliography still prints) into folder d."""
+    for p in (git("ls-tree", "-r", "--name-only", rev) or "").split("\n"):
+        if not p or os.path.splitext(p)[1] not in EDITABLE:
+            continue
+        dst = os.path.realpath(os.path.join(d, p))
+        if not dst.startswith(os.path.realpath(d) + os.sep):
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "w", encoding="utf-8") as f:
+            f.write(show(rev, p))
+    bbl = os.path.join(PAPER, STEM + ".bbl")
+    if os.path.exists(bbl):
+        shutil.copy(bbl, os.path.join(d, STEM + ".bbl"))
+
+
+def restyle(tex):
+    """latexdiff's default look (blue wavy additions) in the editor's colours: green underlined, red struck through."""
+    tex = tex.replace(r"\definecolor{BLUE}{rgb}{0,0,1}",
+                      r"\definecolor{BLUE}{rgb}{0,0,1}\definecolor{DIFadded}{rgb}{0.05,0.5,0.2}\definecolor{DIFremoved}{rgb}{0.8,0.1,0.15}", 1)
+    tex = tex.replace(r"\providecommand{\DIFadd}[1]{{\protect\color{blue}\uwave{#1}}}",
+                      r"\providecommand{\DIFadd}[1]{{\protect\color{DIFadded}\uline{#1}}}", 1)
+    return tex.replace(r"\providecommand{\DIFdel}[1]{{\protect\color{red}\sout{#1}}}",
+                       r"\providecommand{\DIFdel}[1]{{\protect\color{DIFremoved}\sout{#1}}}", 1)
+
+
+def tail_error(log):
+    if not os.path.exists(log):
+        return "the PDF was not made"
+    txt = open(log, encoding="latin-1").read()
+    m = re.search(r"^(?:\./)?[^\s:]+\.tex:\d+: (.*)$", txt, re.M) or re.search(r"^! (.*)$", txt, re.M)
+    return m[1] if m else "the PDF was not made"
+
+
+def build_diff(frm, to, d):
+    t0 = time.time()
+    shutil.rmtree(d, ignore_errors=True)
+    old, new = os.path.join(d, "old"), os.path.join(d, "new")
+    for rev, dst in ((frm, old), (to, new)):
+        os.makedirs(dst)
+        if rev != EMPTY_TREE:
+            write_tree(rev, dst)
+    a, b = os.path.join(old, MAIN), os.path.join(new, MAIN)
+    if not os.path.exists(a) or not os.path.exists(b):
+        return {"ok": False, "error": f"{MAIN} is not in both versions"}
+    wd = os.path.dirname(b)
+    try:
+        r = subprocess.run(["latexdiff", "--flatten", "-e", "utf8", "--math-markup=coarse", a, b],
+                           cwd=wd, env=env, capture_output=True, timeout=120)
+    except FileNotFoundError:
+        return {"ok": False, "error": "latexdiff is not installed (it comes with TeX Live and MacTeX)"}
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "latexdiff took too long"}
+    if r.returncode or not r.stdout.strip():
+        err = [x for x in r.stderr.decode("utf-8", "replace").splitlines() if x.strip()]
+        return {"ok": False, "error": "latexdiff failed" + (": " + err[-1][:200] if err else "")}
+    with open(os.path.join(wd, "diff.tex"), "w", encoding="utf-8") as f:
+        f.write(restyle(r.stdout.decode("utf-8", "replace")))
+    # figures, packages and data come from the paper folder; the sources are already flattened into diff.tex
+    tenv = dict(env, TEXINPUTS=os.pathsep.join([".", os.path.join(PAPER, os.path.dirname(MAIN)), PAPER, ""]))
+    try:
+        subprocess.run(["latexmk", "-pdf", "-bibtex-", "-interaction=nonstopmode", "-file-line-error", "diff.tex"],
+                       cwd=wd, env=tenv, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, timeout=300)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "typesetting took too long"}
+    if not os.path.exists(os.path.join(wd, "diff.pdf")):
+        return {"ok": False, "error": tail_error(os.path.join(wd, "diff.log"))}
+    return {"ok": True, "key": os.path.basename(d), "secs": round(time.time() - t0, 1)}
+
+
+def hist_pdf(q):
+    """Build (or reuse) the diff PDF between ?from= and ?to=."""
+    if not REV.match(q.get("from", "")) or not REV.match(q.get("to", "")):
+        return {"ok": False, "error": "unknown revision"}
+    frm, to = resolve(q["from"]), resolve(q["to"])
+    if not frm or not to or to == EMPTY_TREE:
+        return {"ok": False, "error": "unknown revision"}
+    if frm == EMPTY_TREE:
+        return {"ok": False, "error": "this is the first commit: there is nothing to compare it with"}
+    key = f"{frm}-{to}"
+    d = os.path.join(DIFF_ROOT, key)
+    with diff_locks[key]:
+        res = os.path.join(d, "result.json")
+        if os.path.exists(res):
+            os.utime(d)
+            return json.load(open(res, encoding="utf-8"))
+        r = build_diff(frm, to, d)
+        if r.get("ok"):  # a failure is tried again next time
+            write_json(res, r)
+    try:  # keep the newest few
+        old = sorted((x for x in os.listdir(DIFF_ROOT) if DIFF_KEY.match(x)), key=lambda x: os.path.getmtime(os.path.join(DIFF_ROOT, x)))
+        for x in old[:-DIFF_KEEP]:
+            shutil.rmtree(os.path.join(DIFF_ROOT, x), ignore_errors=True)
+    except OSError:
+        pass
+    return r
+
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -358,6 +465,14 @@ class H(http.server.BaseHTTPRequestHandler):
         elif u.path == "/history/diff":
             d = hist_diff(q)
             self.send(d or {"error": "unknown revision"}, code=200 if d else 400)
+        elif u.path == "/history/diffpdf":  # the changes typeset into the PDF; slow the first time (a full build)
+            self.send(hist_pdf(q))
+        elif u.path == "/history/diffpdf/file":
+            k = q.get("key", "")
+            f = os.path.join(DIFF_ROOT, k, "new", os.path.dirname(MAIN), "diff.pdf") if DIFF_KEY.match(k) else None
+            if not f or not os.path.exists(f):
+                return self.send({"error": "not found"}, code=404)
+            self.send(open(f, "rb").read(), "application/pdf")
         elif u.path == "/main":
             self.send({"main": MAIN, "name": os.path.basename(PAPER)})
         elif u.path == "/src":

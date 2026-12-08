@@ -2,26 +2,32 @@
 // the words on each page (for quotes and change highlights), and the overlay layers.
 const CSS_UNITS = 96 / 72, PAD = 16;
 const viewer = $("#viewer"), pagesEl = $("#pages");
-const PV = { pdf: null, pages: [], mode: store.get("zoom", "width"), scale: 1, version: 0, tool: null, words: null, prevWords: null, wordsMtime: 0, range: {} };
+// src: the PDF to show instead of the paper (History's diff PDF: {id, url}); shown: the id of the one on screen (null: the paper)
+const PV = { pdf: null, pages: [], mode: store.get("zoom", "width"), scale: 1, version: 0, tool: null, words: null, prevWords: null, liveWords: null, wordsMtime: 0, range: {}, src: null, shown: null };
 const clampScale = s => Math.max(0.2, Math.min(12, s));
 
 async function loadPdf() {
   loadingPdf = true;
-  const mt = pdfMtime;
+  const mt = pdfMtime, src = PV.src;
   try {
-    const pdf = await pdfjsLib.getDocument({ url: "/pdf?t=" + Date.now() }).promise;
+    const pdf = await pdfjsLib.getDocument({ url: src ? src.url : "/pdf?t=" + Date.now() }).promise;
+    if (PV.src !== src) { pdf.destroy(); return; }   // something else was picked meanwhile
     const sizes = [];
     for (let i = 1; i <= pdf.numPages; i++) { const vp = (await pdf.getPage(i)).getViewport({ scale: 1 }); sizes.push({ w: vp.width, h: vp.height }); }
     const same = PV.pages.length === sizes.length && sizes.every((s, i) => Math.abs(s.w - PV.pages[i].w) < .5 && Math.abs(s.h - PV.pages[i].h) < .5);
-    const old = PV.pdf; PV.pdf = pdf; PV.version++; syncCache.clear();
+    const old = PV.pdf; PV.pdf = pdf; PV.shown = src ? src.id : null; PV.version++; syncCache.clear();
     if (!same) buildPages(sizes);
     $("#pgtot").textContent = "/ " + sizes.length;
     renderVisible();
     if (old) setTimeout(() => old.destroy(), 3000);
     const words = await extractWords(pdf);
     if (PV.pdf !== pdf) return;
-    PV.prevWords = PV.words; PV.words = words; PV.wordsMtime = mt; PV.range = pageRanges(words); clearSel();
+    PV.wordsOf = PV.shown;   // whose words these are (the PDF is on screen before its words are read)
+    if (src) PV.words = words;   // the paper's words stay the baseline for Claude's edits
+    else { PV.prevWords = PV.liveWords; PV.liveWords = PV.words = words; PV.wordsMtime = mt; }
+    PV.range = pageRanges(words); clearSel();
     computePdfChanges(); computeHistMarks();
+    if (src) diffShown();
   } catch (e) { console.warn(e); } finally { loadingPdf = false; }
 }
 
@@ -477,11 +483,13 @@ async function openSource(d) {
 }
 viewer.addEventListener("dblclick", async e => {
   if (PV.tool || e.shiftKey || e.target.closest(".sugg")) return;
+  if (PV.shown) return diffSource(e);   // History's diff PDF: the change's source line
   const a = locate(e.clientX, e.clientY, true); if (!a) return;
   pdfClick = { page: a.n, x: +a.x.toFixed(1), y: +a.y.toFixed(1) }; scheduleShare(0);
   openSource(await sourceAt(a.n, a.x, a.y, wordAt(a.n, a.x, a.y)));
 });
 async function toPdf() {
+  if (PV.shown) return toast("The PDF shows History's changes: close them (×) to find this line in the paper");
   if (isDirty(files.get(active))) { await save(); toast("Saved — the PDF updates in a moment"); }
   const line = ed.getCursor().line + 1, boxes = await syncBoxes(active, line);
   if (!boxes.length) return toast("This line is not in the PDF yet");
@@ -496,35 +504,42 @@ async function toPdf() {
 
 /* ---------------- overlays ---------------- */
 const pct = (e, p, x0, y0, x1, y1) => Object.assign(e.style, { left: x0 / p.w * 100 + "%", top: y0 / p.h * 100 + "%", width: Math.max(0, x1 - x0) / p.w * 100 + "%", height: Math.max(0, y1 - y0) / p.h * 100 + "%" });
-// slim bars in the left margin, one per change, page and column, at the column's left edge (shift: px further left;
+// slim bars in the outer margin, one per change, page and column: left of the left column, right of the right one, so a
+// bar never sits in the gap between two columns where it could belong to either (shift: px further out;
 // gap: split a change's bar where its lines are further apart than this, in PDF points)
 function marginBars(marks, layer, shift, gap, make) {
   for (const p of PV.pages) p[layer].replaceChildren();
-  const left = new Map();   // page:column -> left edge of the text in that column
-  const colLeft = (pg, col) => {
+  const edges = new Map();   // page:column -> [left, right] edges of the text in that column
+  const edge = (pg, col) => {
     const k = pg + ":" + col;
-    if (!left.has(k)) { const p = PV.pages[pg - 1], xs = (PV.words || []).filter(w => w.page === pg && (w.x0 < p.w / 2 ? 0 : 1) === col).map(w => w.x0); left.set(k, xs.length ? Math.min(...xs) : null); }
-    return left.get(k);
+    if (!edges.has(k)) {
+      const p = PV.pages[pg - 1], r = PV.range[pg] || [0, 0], W = PV.words || [];
+      let lo = Infinity, hi = -Infinity;
+      for (let i = r[0]; i < r[1]; i++) if ((W[i].x0 < p.w / 2 ? 0 : 1) === col) { lo = Math.min(lo, W[i].x0); hi = Math.max(hi, W[i].x1); }
+      edges.set(k, lo < hi ? [lo, hi] : null);
+    }
+    return edges.get(k);
   };
   const groups = new Map();
   for (const m of marks) {
     const p = PV.pages[m.page - 1]; if (!p) continue;
     const col = m.x0 < p.w / 2 ? 0 : 1, k = `${m.key}:${m.page}:${col}`;
     if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push({ m, p, page: m.page, col, x: m.x0, y0: m.y0, y1: m.y1 });
+    groups.get(k).push({ m, p, page: m.page, col, x: m.x0, x1: m.x1 ?? m.x0, y0: m.y0, y1: m.y1 });
   }
   const bars = [];
   for (const g of groups.values()) {
     g.sort((a, b) => a.y0 - b.y0);
     let b = null;
     for (const s of g) {
-      if (b && (gap == null || s.y0 <= b.y1 + gap)) { b.x = Math.min(b.x, s.x); b.y1 = Math.max(b.y1, s.y1); }
+      if (b && (gap == null || s.y0 <= b.y1 + gap)) { b.x = Math.min(b.x, s.x); b.x1 = Math.max(b.x1, s.x1); b.y1 = Math.max(b.y1, s.y1); }
       else bars.push(b = { ...s });
     }
   }
   for (const b of bars) {
-    const x = Math.min(b.x, colLeft(b.page, b.col) ?? b.x) - 4 - shift, e = make(b);
-    pct(e, b.p, x - 7, b.y0, x, b.y1);
+    const e = make(b), ed = edge(b.page, b.col), right = b.col === 1;
+    if (right) { const x = Math.max(b.x1, ed ? ed[1] : b.x1) + 4 + shift; pct(e, b.p, x, b.y0, x + 7, b.y1); e.classList.add("r"); }
+    else { const x = Math.min(b.x, ed ? ed[0] : b.x) - 4 - shift; pct(e, b.p, x - 7, b.y0, x, b.y1); }
     b.p[layer].appendChild(e);
   }
 }

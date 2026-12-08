@@ -77,6 +77,7 @@ function applyOutside(path, text, reviewable) {
   }
   H.list.sort((p, q) => p.path === q.path ? (hunkRange(p) || [0])[0] - (hunkRange(q) || [0])[0] : p.path.localeCompare(q.path));
   afterHunksChanged();
+  if (made && PV.src) paperForClaude();   // Claude's edit shows on the paper, not on History's diff PDF
   return made;
 }
 
@@ -337,13 +338,13 @@ function restoreHunks() {
 /* ---------------- the same changes on the PDF ---------------- */
 // PDF words from before Claude's edits; diffed against the current PDF and kept only where SyncTeX puts the hunks
 function setPdfBase(srcMtime) {
-  if (!PV.words) { H.base = null; return; }
-  H.base = PV.wordsMtime && srcMtime && PV.wordsMtime >= srcMtime ? PV.prevWords : PV.words;
+  if (!PV.liveWords) { H.base = null; return; }
+  H.base = PV.wordsMtime && srcMtime && PV.wordsMtime >= srcMtime ? PV.prevWords : PV.liveWords;
 }
 let pdfChgRun = 0;
 async function computePdfChanges() {
   const run = ++pdfChgRun;
-  if (!H.list.length || !PV.words) { H.marks = []; renderChangeMarks(); return; }
+  if (!H.list.length || !PV.words || PV.shown) { H.marks = []; renderChangeMarks(); return; }   // not on History's diff PDF
   if (Math.max(...H.list.map(h => h.mtime || 0)) > (PV.wordsMtime || 0) + 1e-6) return;   // the PDF has not caught up yet
   const regions = [];
   for (const h of H.list) {
@@ -452,6 +453,7 @@ function placeCard() {   // (re)draw the card under its change; called whenever 
     <button class="btn small" data-a="revert" title="Put the old text back (⇧⌥⌫)">${icon("undo")} Reject</button>
     <button class="btn small primary" data-a="accept" title="Keep Claude's edit (⌥↩)">${icon("check")} Accept</button></div>`;
   if (c.el.parentNode !== p.box) p.box.appendChild(c.el);
+  c.el.style.width = CARD_W + "px";   // before measuring its height
   const x0 = Math.min(...on.map(m => m.x0)), y0 = Math.min(...on.map(m => m.y0)), y1 = Math.max(...on.map(m => m.y1));
   const left = Math.max(4, Math.min(x0 * s - 12, p.w * s - CARD_W - 4)), hgt = c.el.offsetHeight;
   let top = y1 * s + 8;

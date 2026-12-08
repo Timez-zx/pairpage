@@ -38,7 +38,7 @@ Keep it short:
 
 - **Ask about a passage:** drag over PDF text, or drag on blank space to box a figure. Then write to you in chat; the selection comes with the message.
 - **Review edits:** when you edit, a card on the PDF shows the old and new text with Accept and Reject.
-- **History:** if the paper is in git, the sidebar's History view shows who changed what, per commit or since the last pull, on the PDF.
+- **History:** if the paper is in git, the sidebar's History view shows who changed what, per commit or since the last pull, with the changes typeset into the PDF (removed words struck through in red, added words underlined in green). Click a change on the PDF for its card.
 - **Jump to source:** double-click the PDF to go to that line in the source.
 
 ## While the editor is open

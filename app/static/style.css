@@ -358,3 +358,18 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 .hc .since.on { opacity: 1; background: var(--accent); border-color: var(--accent); color: #fff; }
 .hx { margin: 0 0 8px 12px; padding: 2px 0 2px 4px; border-left: 2px solid color-mix(in srgb, var(--who) 50%, transparent); }
 .hbar.same::after { opacity: 1; width: 5px; }
+.pbar.r::after, .hbar.r::after { right: auto; left: 1px; }
+
+.hleg { float: right; display: inline-flex; align-items: center; gap: 3px; margin-right: 2px; }
+.hleg u, .hleg s { margin-left: 6px; text-decoration-thickness: 1.5px; text-underline-offset: 2px; }
+.hleg u.add { color: var(--add); } .hleg s { color: var(--del); }
+/* History's diff PDF: a note over the viewer */
+#diffbar { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 24px); padding: 5px 12px; border-radius: 15px; background: var(--panel); border: 1px solid var(--border);
+  box-shadow: var(--shadow); font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#diffbar[hidden], #diffbar.on.carded { display: none; }
+#diffbar .m { color: var(--muted); }
+#diffbar .t { overflow: hidden; text-overflow: ellipsis; }
+#diffbar a { color: var(--accent); cursor: pointer; margin-left: 6px; display: inline-flex; }
+#diffbar a .i { width: 14px; height: 14px; color: var(--muted); }
+#diffbar.error { color: var(--warn); }
