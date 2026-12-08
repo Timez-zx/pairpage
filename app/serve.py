@@ -223,6 +223,12 @@ def register():
 if not os.path.isfile(os.path.join(PAPER, MAIN)):
     sys.exit(f"texvibe: no {MAIN} in {PAPER}")
 try:
+    with open(os.path.join(PAPER, MAIN), "rb"):
+        pass
+except PermissionError:
+    # macOS privacy protection can block an app-started process from folders such as ~/Documents.
+    sys.exit(f"texvibe: cannot read {PAPER}: macOS blocked this process; start the editor from the session's shell instead")
+try:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), H)  # local only: reach it through the app or a tunnel
 except OSError as e:
     sys.exit(f"texvibe: port {PORT} is busy ({e.strerror}); pass another port")

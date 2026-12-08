@@ -24,6 +24,7 @@ It prints JSON:
 ## 2. Open it
 
 - If you have a preview tool that starts servers from `.claude/launch.json` (the Claude desktop app's `preview_start`), call it with `name`. The editor opens in the Browser pane. If `running` is true, it is already up; open `url` in the pane.
+  - macOS can block the app from reading the paper folder. Then the server exits and its log says `texvibe: cannot read`. Stop that server, run `command` in the background from your shell, and open `url` in the pane.
 - Otherwise run `command` in the background and give the user `url`.
 - texvibe supports sessions on the user's own computer only. If this session runs on a remote machine, say so and suggest opening the paper in a local session.
 
