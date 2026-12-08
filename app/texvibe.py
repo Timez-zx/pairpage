@@ -232,8 +232,11 @@ def reviewed(items, fp):
     at = lambda r: f"{fp(r.get('file'))}:{r.get('line')}"
     if rej:
         out.append(f"Since your last message the user rejected {len(rej)} of your edits; the original text is back:")
+        budget = 6000  # whole paragraphs while they fit, so a rejected rewrite arrives in full; then short excerpts
         for r in rej[:8]:
-            old, now = clip(r.get("old")), clip(r.get("now"))
+            n = 1500 if budget > 0 else 300
+            old, now = clip(r.get("old"), n), clip(r.get("now"), n)
+            budget -= len(old) + len(now)
             what = f'you added "{now}"' if not old else f'you deleted "{old}"' if not now else f'you changed "{old}" to "{now}"'
             out.append(f"- {at(r)}: {what}")
         if len(rej) > 8:
