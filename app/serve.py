@@ -94,6 +94,25 @@ def rel_from_log(path):
     return os.path.relpath(os.path.realpath(os.path.join(PAPER, path)), PAPER)
 
 
+def bib_entry(bbl, line):
+    """Map a line of the generated .bbl to the .bib entry it came from, as (file, line), or None."""
+    try:
+        lines = open(os.path.join(PAPER, bbl), encoding="utf-8", errors="replace").read().splitlines()
+    except OSError:
+        return None
+    item = re.compile(r"\\(?:bibitem(?:\[[^\]]*\])?|entry)\{([^}]+)\}")
+    before = [m[1] for t in lines[:line][::-1] if (m := item.search(t))]
+    key = before[0] if before else next((m[1] for t in lines[line:] if (m := item.search(t))), None)
+    if not key:
+        return None
+    entry = re.compile(r"^\s*@\w+\s*[{(]\s*" + re.escape(key) + r"\s*,", re.I)
+    for rel in sorted(f for f in sources() if f.endswith(".bib")):
+        for n, t in enumerate(open(os.path.join(PAPER, rel), encoding="utf-8", errors="replace"), 1):
+            if entry.match(t):
+                return rel, n
+    return None
+
+
 def status():
     return {"mtime": os.path.getmtime(PDF) if os.path.exists(PDF) else 0, "sources": sources(), **build}
 
@@ -164,7 +183,13 @@ class H(http.server.BaseHTTPRequestHandler):
             rec = synctex(["edit", "-o", f"{q['page']}:{q['x']}:{q['y']}:{PDF}"])
             if "Input" not in rec:
                 return self.send({"error": "no source here"}, code=404)
-            self.send({"file": rel_from_log(rec["Input"]), "line": int(rec["Line"])})
+            f, line = rel_from_log(rec["Input"]), int(rec["Line"])
+            if f.endswith(".bbl"):  # the bibliography is generated: open the .bib entry instead
+                hit = bib_entry(f, line)
+                if not hit:
+                    return self.send({"error": "no .bib entry for this reference"}, code=404)
+                f, line = hit
+            self.send({"file": f, "line": line})
         elif u.path == "/synctex/view":  # source line -> PDF position
             p = safe(q.get("f"))
             if not p:
