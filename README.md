@@ -18,7 +18,7 @@ claude plugin install texvibe --marketplace Timez-zx/texvibe
 
 In the Claude desktop app: click + next to the prompt box, then Plugins, Add marketplace `Timez-zx/texvibe`, then add texvibe.
 
-The plugin runs where the session runs. For a session on a remote machine, install it in that session.
+Use texvibe in a session on your own computer. Remote (SSH) sessions are not supported, because Claude cannot open the editor in the Browser pane there.
 
 ## Use
 

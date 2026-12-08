@@ -24,7 +24,8 @@ It prints JSON:
 ## 2. Open it
 
 - If you have a preview tool that starts servers from `.claude/launch.json` (the Claude desktop app's `preview_start`), call it with `name`. The editor opens in the Browser pane. If `running` is true, it is already up; open `url` in the pane.
-- Otherwise run `command` in the background and give the user `url`. If this machine is not the user's computer, also give them a tunnel to run on their own machine: `ssh -N -L PORT:127.0.0.1:PORT <this host>`.
+- Otherwise run `command` in the background and give the user `url`.
+- texvibe supports sessions on the user's own computer only. If this session runs on a remote machine, say so and suggest opening the paper in a local session.
 
 The first build can take a few seconds. If the page shows a build error, read `<main>.log` in the paper folder.
 
