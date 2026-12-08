@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.DS_Store
+.editor-state.json
+.claude/
+example/*.aux
+example/*.bbl
+example/*.blg
+example/*.fdb_latexmk
+example/*.fls
+example/*.log
+example/*.out
+example/*.pdf
+example/*.synctex.gz

@@ -1,0 +1,16 @@
+{
+  "description": "Tell Claude what the user has selected in an open texvibe editor, with file:line, on every prompt.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/app/texvibe.py\" hook --agent claude 2>/dev/null || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

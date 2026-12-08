@@ -1,0 +1,117 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header id="top">
+  <button class="ib" id="tgside" title="Show or hide the sidebar (⌘B)"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <button class="ib" id="quick" title="Open a file (⌘P)"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+  <div id="title">Paper</div>
+  <div class="spacer"></div>
+  <button id="revpill" class="pill rev" hidden title="Review Claude's edits (⌥] next)"></button>
+  <div id="build" class="pill"><span class="spin"></span>Starting…</div>
+  <button class="ib" id="share"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button id="savebtn" title="Save all (⇧⌘S) · save this file (⌘S)" disabled>Saved</button>
+  <button class="ib" id="helpbtn" title="Shortcuts"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.4M12 16.8h.01"/></svg></button>
+</header>
+<div id="banner"></div>
+<div id="main">
+  <aside id="side">
+    <div class="stabs">
+      <button data-view="files">Files</button>
+      <button data-view="outline">Outline</button>
+      <button data-view="review">Review <span class="cnt" id="rcnt" hidden></span></button>
+    </div>
+    <div class="view" id="v-files"><div class="vh">FILES</div><div id="tree"></div></div>
+    <div class="view" id="v-outline" hidden></div>
+    <div class="view" id="v-review" hidden></div>
+  </aside>
+  <section id="edpane">
+    <div id="tabs"></div>
+    <div id="edwrap"><textarea id="src"></textarea></div>
+    <div id="problems"></div>
+    <footer id="status"><span id="pos">Ln 1, Col 1</span><span id="words"></span><button id="spellbtn" title="Spell check (right-click a word for suggestions)">Spelling on</button><span id="savestate" class="right"></span></footer>
+  </section>
+  <div id="divider" title="Drag to resize"></div>
+  <section id="pdfpane">
+    <div id="pdfbar">
+      <input id="pgin" value="1" title="Go to page"><span id="pgtot">/ 1</span>
+      <span class="sep"></span>
+      <button class="ib" id="zout" title="Zoom out (−)"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/></svg></button>
+      <select id="zoomsel" title="Zoom">
+        <option value="width">Fit width</option><option value="page">Fit page</option>
+        <option value="50">50%</option><option value="75">75%</option><option value="100">100%</option><option value="125">125%</option>
+        <option value="150">150%</option><option value="200">200%</option><option value="300">300%</option><option value="400">400%</option>
+        <option value="custom" id="zcustom" hidden></option>
+      </select>
+      <button class="ib" id="zin" title="Zoom in (+)"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6M11 8v6"/></svg></button>
+      <span class="sep"></span>
+      <button class="ib" id="tarea" title="Zoom to an area: drag a box (or Shift-drag anytime)"><svg class="i" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg></button>
+      <button class="ib" id="tloupe" title="Magnifier (or hold ⌥ Option)"><svg class="i" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/><circle cx="10.5" cy="10.5" r="2.5"/></svg></button>
+      <div id="chgnav" hidden>
+        <button class="ib" id="cprev" title="Previous edit by Claude ([)"><svg class="i" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+        <span id="chglabel"></span>
+        <button class="ib" id="cnext" title="Next edit by Claude (])"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="ib on" id="tchg" title="Show Claude's edits on the PDF (H)"><svg class="i" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg></button>
+      </div>
+    </div>
+    <div id="viewer" tabindex="0"><div id="pages"></div></div>
+  </section>
+</div>
+<div id="help">
+  <h4>EDITOR</h4>
+  <div><span>Save / save all</span><span><kbd>⌘S</kbd> <kbd>⇧⌘S</kbd></span></div>
+  <div><span>Open a file</span><kbd>⌘P</kbd></div>
+  <div><span>Sidebar</span><kbd>⌘B</kbd></div>
+  <div><span>Find / replace</span><span><kbd>⌘F</kbd> <kbd>⌥⌘F</kbd></span></div>
+  <div><span>Complete \cite, \ref, \begin</span><kbd>⌃Space</kbd></div>
+  <div><span>Go to label / citation / file</span><span><kbd>⌘</kbd>+click</span></div>
+  <div><span>Show this line in the PDF</span><kbd>⌘↩</kbd></div>
+  <h4>REVIEWING CLAUDE'S EDITS</h4>
+  <div><span>Next / previous edit</span><span><kbd>⌥]</kbd> <kbd>⌥[</kbd></span></div>
+  <div><span>Accept / reject this edit</span><span><kbd>⌥↩</kbd> <kbd>⇧⌥⌫</kbd></span></div>
+  <div><span>Show the full diff</span><kbd>⌥D</kbd></div>
+  <div><span>Edits on the PDF: show / hide</span><kbd>H</kbd></div>
+  <h4>PDF</h4>
+  <div><span>Zoom at the pointer</span><span>pinch · <kbd>⌘</kbd>+scroll</span></div>
+  <div><span>Zoom in / out / fit width</span><span><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></span></div>
+  <div><span>Zoom to an area</span><span><kbd>⇧</kbd>+drag</span></div>
+  <div><span>Magnifier</span><span>hold <kbd>⌥</kbd></span></div>
+  <div><span>Pan</span><span>hold <kbd>Space</kbd>+drag</span></div>
+  <div><span>Copy PDF text</span><span>drag, then <kbd>⌘C</kbd></span></div>
+  <div><span>Ask Claude about a passage</span><span>select it, then write in chat</span></div>
+  <div><span>Jump to the source line</span><span>double-click</span></div>
+</div>
+<div id="pal"><div class="box"><input id="palin" placeholder="Open a file…" autocomplete="off" spellcheck="false"><div id="pallist"></div></div></div>
+<div id="zoombox"></div>
+<div id="selbox"></div>
+<div id="loupe"><canvas></canvas></div>
+<div id="menu"></div>
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/stex/stex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/dialog/dialog.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/searchcursor.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/search.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/search/jump-to-line.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="/static/util.js"></script>
+<script src="/static/editor.js"></script>
+<script src="/static/review.js"></script>
+<script src="/static/viewer.js"></script>
+<script src="/static/writing.js"></script>
+<script src="/static/main.js"></script>
+</body>
+</html>

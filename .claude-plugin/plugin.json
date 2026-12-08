@@ -1,0 +1,9 @@
+{
+  "name": "texvibe",
+  "version": "0.1.0",
+  "description": "Write a LaTeX paper with Claude: live PDF preview, select text to ask about it, accept or reject each edit.",
+  "author": { "name": "Timez-zx" },
+  "homepage": "https://github.com/Timez-zx/texvibe",
+  "repository": "https://github.com/Timez-zx/texvibe",
+  "keywords": ["latex", "paper", "writing", "pdf", "editor", "review"]
+}

@@ -1,0 +1,20 @@
+\section{How to Use It}
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=0.5cm, every node/.style={draw, rounded corners, font=\small, minimum height=0.7cm}]
+\node (s) {select};
+\node (a) [right=of s] {ask};
+\node (r) [right=of a] {review};
+\draw[->] (s) -- (a); \draw[->] (a) -- (r);
+\end{tikzpicture}
+\caption{The loop: select a passage, ask for a change, review the edit.}
+\label{fig:loop}
+\end{figure}
+
+Figure~\ref{fig:loop} shows the loop.
+First you select a passage on the PDF, or drag a box around a figure.
+Then you describe the change in the chat, and Claude edits the source.
+Finally the editor shows the old and new text side by side, and you accept or reject the change.
+
+A rejected edit is written back to the file, so the source and the PDF always agree.
+If you change your mind later, ask again; nothing is lost.

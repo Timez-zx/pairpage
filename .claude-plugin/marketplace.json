@@ -1,0 +1,11 @@
+{
+  "name": "texvibe",
+  "owner": { "name": "Timez-zx" },
+  "plugins": [
+    {
+      "name": "texvibe",
+      "source": "./",
+      "description": "Write a LaTeX paper with Claude: live PDF preview, select text to ask about it, accept or reject each edit."
+    }
+  ]
+}
