@@ -325,7 +325,7 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 .hpull .t { font-size: 12.5px; font-weight: 600; }
 .hpull .t .m { font-weight: 400; color: var(--faint); }
 .hpull .m { font-size: 11px; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.hpull .m .wdot, .hhead .wdot, .sugg.hist .sh .wdot { margin-top: 0; }
+.hpull .m .wdot, .hxh .wdot, .sugg.hist .sh .wdot { margin-top: 0; }
 .hc { display: flex; gap: 8px; padding: 7px 8px; border-radius: 7px; cursor: pointer; align-items: flex-start; position: relative; }
 .hc:hover { background: var(--hover); }
 .hc .body { flex: 1; min-width: 0; }
@@ -337,13 +337,7 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 .hsep { display: flex; align-items: center; gap: 8px; margin: 6px 8px; font-size: 10.5px; color: var(--faint); white-space: nowrap; }
 .hsep::before, .hsep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .n-add { color: var(--add); } .n-del { color: var(--del); }
-.vh .back { height: 22px; min-width: 22px; padding: 0 3px; margin: -4px 0 -4px -6px; }
-.i.flip { transform: rotate(180deg); }
-.hhead { padding: 0 8px 8px; }
-.hhead .t { font-size: 13px; font-weight: 600; line-height: 1.35; }
-.hhead .m { font-size: 11px; color: var(--muted); margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; }
-.hhead .who { display: inline-flex; align-items: center; gap: 4px; }
-.hcount { padding: 6px 8px 2px; font-size: 11px; color: var(--faint); border-top: 1px solid var(--border); }
+.hcount { padding: 2px 8px 2px; font-size: 11px; color: var(--faint); }
 .hgrp { margin-top: 6px; }
 #v-history .item .wdot { margin-top: 5px; }
 .hist-layer { z-index: 4; }
@@ -360,3 +354,15 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 .sugg.hist .sf .subj { flex: 1; min-width: 0; text-align: right; font-size: 11.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #v-history .item .t.src { font: 11.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
 .sugg .blk.raw .txt { font: 11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre-wrap; }
+.hc.sel, .hpull.sel { background: var(--accent-soft); }
+.hpull.sel { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.hc .since.on { opacity: 1; background: var(--accent); border-color: var(--accent); color: #fff; }
+.hx { margin: 2px 0 10px 12px; padding: 4px 0 2px 4px; border-left: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.hxh { padding: 2px 8px 4px; font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.hcm { display: block; width: fit-content; max-width: 100%; margin-top: 4px; padding: 1px 7px 1px 6px; border-radius: 9px; font-size: 10.5px; line-height: 16px;
+  color: var(--muted); background: color-mix(in srgb, var(--who) 11%, transparent); border-left: 3px solid var(--who); cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hcm:hover { color: var(--text); background: color-mix(in srgb, var(--who) 20%, transparent); }
+.hcm b { font-weight: 600; color: var(--faint); margin-left: 4px; }
+#v-history .item.same { background: color-mix(in srgb, var(--accent) 7%, transparent); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 50%, transparent); }
+.hbar.same::after { opacity: 1; width: 5px; }

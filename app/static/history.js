@@ -38,60 +38,103 @@ function headingIn(line) {   // the title of a \section-like command on this lin
 }
 function sectionAt(lines, at) { for (let i = Math.min(at, lines.length - 1); i >= 0; i--) { const h = headingIn(lines[i]); if (h != null) return h; } return null; }
 
-/* ---------------- the list ---------------- */
+/* ---------------- the list: commits, the selected one opened in place ---------------- */
+// Nothing picked yet means the newest commit. Only the selection's changes are marked on the PDF.
 async function loadHistory(quiet) {
-  try { const r = await api("/history"); const d = await r.json(); if (quiet && HI.data && d.head === HI.data.head && JSON.stringify(d.pull) === JSON.stringify(HI.data.pull)) return; HI.data = d; }
-  catch { if (!quiet) HI.data = { repo: false, error: true }; }
-  renderHistory();
+  let changed = true;
+  try {
+    const d = await (await api("/history")).json();
+    changed = !HI.data || d.head !== HI.data.head || JSON.stringify(d.pull) !== JSON.stringify(HI.data.pull);
+    if (changed) HI.data = d;
+  } catch { if (!quiet) HI.data = { repo: false, error: true }; }
+  const top = HI.data && HI.data.repo && HI.data.commits[0], s = HI.sel;
+  if (top && !$("#v-history").hidden && (s ? s.auto && s.commit !== top.hash : !HI.cleared)) return selectHistory({ commit: top.hash, auto: true });
+  if (changed) renderHistory();
 }
-setInterval(() => { if (!$("#v-history").hidden && !HI.sel && HI.data && HI.data.repo) loadHistory(true); }, 20000);
+setInterval(() => { if (!$("#v-history").hidden && HI.data && HI.data.repo) loadHistory(true); }, 20000);
 
 function renderHistory() {
   const v = $("#v-history"); if (!v || v.hidden) return;
   const d = HI.data;
   if (!d) { v.innerHTML = `<div class="vh">HISTORY</div><div class="empty">Loading…</div>`; return; }
   if (!d.repo) { v.innerHTML = `<div class="vh">HISTORY</div><div class="empty">${d.error ? "Could not read the history." : "This paper is not in a git repository, so there is no history to show."}</div>`; return; }
-  if (HI.sel) return renderHistDetail(v);
-  const idx = secIndex(), pull = d.pull, inPull = new Set(pull ? pull.hashes : []);
+  const idx = secIndex(), pull = d.pull, inPull = new Set(pull ? pull.hashes : []), s = HI.sel;
   let html = `<div class="vh">HISTORY<span class="act"><button class="ib" data-a="reload" title="Refresh">${icon("refresh")}</button></span></div>`;
   if (pull && pull.hashes.length) {
     const by = {}; for (const c of d.commits) if (inPull.has(c.hash)) by[c.author] = (by[c.author] || 0) + 1;
-    html += `<div class="hpull" data-pull="1" title="Everything your last pull brought in, as one set of changes">
+    const on = s && s.pull;
+    html += `<div class="hpull ${on ? "sel" : ""}" data-pull="1" title="Everything your last pull brought in, as one set of changes">
       <div class="t">Your last pull <span class="m">· ${ago(pull.time)}</span></div>
       <div class="m">${pull.hashes.length} commit${pull.hashes.length > 1 ? "s" : ""} · ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([a, n]) => `${wdot(a)}${esc(a)} ${n}`).join(" ")}</div></div>`;
+    if (on) html += expansion(idx);
   }
   let sep = false;
   d.commits.forEach((c, i) => {
     if (pull && !sep && i > 0 && inPull.has(d.commits[i - 1].hash) && !inPull.has(c.hash)) { sep = true; html += `<div class="hsep">before your last pull</div>`; }
     const secs = c.heads.map(([, t]) => secLabel(t, idx)).filter((t, k, a) => t && a.indexOf(t) === k);
     const where = secs.length ? secs.slice(0, 2).join(", ") + (secs.length > 2 ? ` +${secs.length - 2}` : "") : c.files.map(base).join(", ");
-    html += `<div class="hc" data-c="${c.hash}">${wdot(c.author)}<div class="body"><div class="t">${esc(c.subject || "(no message)")}</div>
+    const since = s && s.since && s.since.hash === c.hash, on = s && (s.commit === c.hash || since);
+    html += `<div class="hc ${on ? "sel" : ""}" data-c="${c.hash}">${wdot(c.author)}<div class="body"><div class="t">${esc(c.subject || "(no message)")}</div>
       <div class="m"><b>${esc(c.author)}</b> · ${ago(c.time)} · <span class="n-add">+${c.add}</span> <span class="n-del">−${c.del}</span></div>
       <div class="m">${esc(where)}</div></div>
-      <button class="btn small since" data-since="${c.hash}" title="Everything changed from this commit on, up to now">To now</button></div>`;
+      <button class="btn small since ${since ? "on" : ""}" data-since="${c.hash}" title="Everything changed from this commit on, up to now">To now</button></div>`;
+    if (on) html += expansion(idx);
   });
   if (!d.commits.length) html += `<div class="empty">No commits have touched the paper's sources yet.</div>`;
   v.innerHTML = html;
 }
+// the selection's changes, by section; in a range each one names the commit it came from
+function expansion() {
+  const s = HI.sel, d = HI.diff, range = !s.commit;
+  let h = `<div class="hx">`;
+  if (range && d && s.since) {
+    const by = {}; for (const x of d.commits) by[x.author] = (by[x.author] || 0) + 1;
+    h += `<div class="hxh">To now: ${d.commits.length} commit${d.commits.length === 1 ? "" : "s"} · ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([a, n]) => `${wdot(a)}${esc(a)} ${n}`).join(" ")}</div>`;
+  }
+  if (HI.err) h += `<div class="empty">${esc(HI.err)}</div>`;
+  else if (!d) h += `<div class="empty">Loading changes…</div>`;
+  else if (!HI.items.length) h += `<div class="empty">No text changed in the paper's sources.</div>`;
+  else {
+    h += `<div class="hcount">${HI.items.length} change${HI.items.length === 1 ? "" : "s"}${HI.items.length > 1 ? " · ] and [ step through them" : ""}</div>`;
+    let last = null;
+    for (const it of HI.items) {
+      const g = it.path + "\u0000" + it.sec;
+      if (g !== last) { last = g; h += `<div class="row ol-cap hgrp" style="--d:0" title="${esc(it.path)}"><span>${esc(it.sec)}</span></div>`; }
+      // as the reader sees it; a change only to comments or markup shows its source instead
+      let o = texPlain(it.old), n = texPlain(it.now);
+      if (it.src) { o = it.old.replace(/\s+/g, " ").trim(); n = it.now.replace(/\s+/g, " ").trim(); }
+      const sum = !o ? `<ins>${esc(n.slice(0, 160))}</ins>` : !n ? `<del>${esc(o.slice(0, 160))}</del>` : summaryDiff(o, n);
+      const c = it.commit, chip = range && c ? `<div class="hcm" data-ch="${c.hash}" style="--who:${whoColor(c.author)}" title="${esc(c.subject)} — ${esc(c.author)}, ${ago(c.time)}. Click to see only this commit.">${esc(c.subject || "(no message)")}${it.commits.length > 1 ? `<b>+${it.commits.length - 1}</b>` : ""}</div>` : "";
+      h += `<div class="item ${it === HI.cur ? "on" : ""}" data-i="${it.id}">${wdot(it.who[0])}<div class="body"><div class="t dwt${it.src ? " src" : ""}">${sum}</div>
+        <div class="m">${esc(base(it.path))}:${(it.cur ? it.cur.a : it.n0) + 1}${it.src ? " · source only" : ""}${range && it.who.length ? " · " + esc(it.who.join(", ")) : ""}</div>${chip}</div></div>`;
+    }
+  }
+  return h + `</div>`;
+}
 
 /* ---------------- one commit or a range: its changes ---------------- */
-async function selectHistory(sel) {
-  HI.sel = sel; HI.diff = null; HI.items = []; HI.marks = []; HI.cur = null; HI.err = null;
+const sameSel = (a, b) => !!a && !!b && a.commit === b.commit && !!a.pull === !!b.pull && (a.since && a.since.hash) === (b.since && b.since.hash);
+async function selectHistory(sel, opts = {}) {
+  HI.sel = sel; HI.diff = null; HI.items = []; HI.marks = []; HI.cur = null; HI.err = null; HI.cleared = false;
   closeHistCard(); renderHistory(); drawHistMarks(); renderHistNav();
+  const row = $("#v-history .sel"); if (row && !sel.auto) row.scrollIntoView({ block: "nearest" });
   const key = sel.commit ? "c:" + sel.commit : `r:${sel.from}:${sel.to}:${HI.data.head}`;
   let d = HI.cache.get(key);
   if (!d) {
     try { const r = await api(sel.commit ? `/history/diff?commit=${sel.commit}` : `/history/diff?from=${enc(sel.from)}&to=${enc(sel.to)}`); d = r.ok ? await r.json() : null; } catch { d = null; }
     if (d) HI.cache.set(key, d);
   }
+  for (let k = 0; k < 50 && !files.has(mainFile); k++) await new Promise(r => setTimeout(r, 200));   // at startup: the sources are still loading
   if (HI.sel !== sel) return;
   if (!d) { HI.err = "Could not load these changes."; renderHistory(); return; }
   HI.diff = d; HI.items = histItems(d, sel);
   renderHistory(); renderHistNav(); computeHistMarks();
+  if (opts.first && HI.items.length) focusHist(HI.items[0]);   // you picked it: show its first change
 }
+function pick(sel) { if (!sameSel(HI.sel, sel)) selectHistory(sel, { first: true }); }
 function clearHistory() {
   if (!HI.sel) return;
-  HI.sel = HI.diff = HI.cur = null; HI.items = []; HI.marks = [];
+  HI.sel = HI.diff = HI.cur = null; HI.items = []; HI.marks = []; HI.cleared = true;   // until you leave History, nothing is picked for you again
   closeHistCard(); drawHistMarks(); renderHistNav(); renderHistory();
 }
 
@@ -113,7 +156,7 @@ function histItems(d, sel) {
       const cs = [...cnt].sort((a, b) => b[1] - a[1]).map(([i]) => d.commits[i]).filter(Boolean);
       const sec = sectionAt(B.length ? B : A, B.length ? k.n0 : k.o0);
       items.push({ id: items.length + 1, path: f.path, B, n0: k.n0, n1: k.n1, old: old.join("\n"), now: now.join("\n"), src: texPlain(old.join("\n")) === texPlain(now.join("\n")),
-        who: [...new Set(cs.map(c => c.author))], commit: cs[0] || null, sec: sec != null ? secLabel(sec, idx) : base(f.path),
+        who: [...new Set(cs.map(c => c.author))], commit: cs[0] || null, commits: cs, sec: sec != null ? secLabel(sec, idx) : base(f.path),
         fileOrder: idx.order.has(f.path) ? idx.order.get(f.path) : 1e6, cur: null, marks: [], mv: -1 });
     }
   }
@@ -141,45 +184,30 @@ function remapHist(items = HI.items) {
   }
 }
 
-function renderHistDetail(v) {
-  const s = HI.sel, d = HI.diff, c = s.commit && HI.data.commits.find(x => x.hash === s.commit);
-  const title = c ? c.subject : s.pull ? "Your last pull" : `From “${s.since.subject}” to now`;
-  let meta = "";
-  if (c) meta = `<span class="who">${wdot(c.author)}<b>${esc(c.author)}</b></span><span>${ago(c.time)}</span><span><span class="n-add">+${c.add}</span> <span class="n-del">−${c.del}</span></span>`;
-  else if (d) {
-    const by = {}; for (const x of d.commits) by[x.author] = (by[x.author] || 0) + 1;
-    meta = `<span>${d.commits.length} commit${d.commits.length === 1 ? "" : "s"}</span>` + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([a, n]) => `<span class="who">${wdot(a)}${esc(a)} ${n}</span>`).join("");
-  }
-  let html = `<div class="vh"><button class="ib back" data-a="back" title="Back to all commits">${icon("chev", "flip")}</button>HISTORY</div>
-    <div class="hhead"><div class="t">${esc(title)}</div><div class="m">${meta}</div></div>`;
-  if (HI.err) html += `<div class="empty">${esc(HI.err)}</div>`;
-  else if (!d) html += `<div class="empty">Loading changes…</div>`;
-  else if (!HI.items.length) html += `<div class="empty">No text changed in the paper's sources.</div>`;
-  else {
-    html += `<div class="hcount">${HI.items.length} change${HI.items.length === 1 ? "" : "s"} · click one to see it on the PDF</div>`;
-    let last = null;
-    for (const it of HI.items) {
-      const g = it.path + "\u0000" + it.sec;
-      if (g !== last) { last = g; html += `<div class="row ol-cap hgrp" style="--d:0" title="${esc(it.path)}"><span>${esc(it.sec)}</span></div>`; }
-      // as the reader sees it; a change only to comments or markup shows its source instead
-      let o = texPlain(it.old), n = texPlain(it.now), src = it.src;
-      if (src) { o = it.old.replace(/\s+/g, " ").trim(); n = it.now.replace(/\s+/g, " ").trim(); }
-      const sum = !o ? `<ins>${esc(n.slice(0, 160))}</ins>` : !n ? `<del>${esc(o.slice(0, 160))}</del>` : summaryDiff(o, n);
-      html += `<div class="item ${it === HI.cur ? "on" : ""}" data-i="${it.id}">${wdot(it.who[0])}<div class="body"><div class="t dwt${src ? " src" : ""}">${sum}</div>
-        <div class="m">${esc(base(it.path))}:${(it.cur ? it.cur.a : it.n0) + 1}${src ? " · source only" : ""}${!s.commit && it.who.length ? " · " + esc(it.who.join(", ")) : ""}</div></div></div>`;
-    }
-  }
-  v.innerHTML = html;
-}
 $("#v-history").addEventListener("click", e => {
   const a = e.target.closest("[data-a]");
-  if (a) return a.dataset.a === "reload" ? (HI.data = null, renderHistory(), loadHistory()) : clearHistory();
+  if (a) { HI.data = null; renderHistory(); loadHistory(); return; }
+  const ch = e.target.closest("[data-ch]"); if (ch) return pick({ commit: ch.dataset.ch });
+  const i = e.target.closest("[data-i]"); if (i) { const it = HI.items.find(x => x.id === +i.dataset.i); if (it) focusHist(it); return; }
   const s = e.target.closest("[data-since]");
-  if (s) { const c = HI.data.commits.find(x => x.hash === s.dataset.since); return selectHistory({ from: c.hash + "^", to: "HEAD", since: c }); }
-  if (e.target.closest("[data-pull]")) return selectHistory({ pull: true, from: HI.data.pull.before, to: HI.data.pull.after });
-  const c = e.target.closest("[data-c]"); if (c) return selectHistory({ commit: c.dataset.c });
-  const i = e.target.closest("[data-i]"); if (i) { const it = HI.items.find(x => x.id === +i.dataset.i); if (it) focusHist(it); }
+  if (s) { const c = HI.data.commits.find(x => x.hash === s.dataset.since); return pick({ from: c.hash + "^", to: "HEAD", since: c }); }
+  if (e.target.closest("[data-pull]")) return pick({ pull: true, from: HI.data.pull.before, to: HI.data.pull.after });
+  const c = e.target.closest("[data-c]"); if (c) return pick({ commit: c.dataset.c });
 });
+// in a range: point at a change to light up the others from the same commit, in the list and on the PDF
+let hoverC = null;
+function markSame(hash) {
+  if (hash === hoverC) return; hoverC = hash;
+  const ids = new Set(hash ? HI.items.filter(x => x.commits.some(c => c.hash === hash)).map(x => x.id) : []);
+  document.querySelectorAll("#v-history .item[data-i]").forEach(e => e.classList.toggle("same", ids.has(+e.dataset.i)));
+  document.querySelectorAll(".hbar").forEach(e => e.classList.toggle("same", ids.has(+e.dataset.hi)));
+}
+$("#v-history").addEventListener("mouseover", e => {
+  if (!HI.sel || HI.sel.commit) return markSame(null);
+  const ch = e.target.closest("[data-ch]"), row = e.target.closest(".item[data-i]"), it = row && HI.items.find(x => x.id === +row.dataset.i);
+  markSame(ch ? ch.dataset.ch : it && it.commit ? it.commit.hash : null);
+});
+$("#v-history").addEventListener("mouseleave", () => markSame(null));
 
 /* ---------------- on the PDF: a bar per change in its author's color, and a card ---------------- */
 let histRun = 0;
@@ -275,13 +303,14 @@ function placeHistCard() {   // under the change's lines on the PDF; at the top 
   const p = PV.pages[pg - 1]; if (!p) return c.el.remove();
   const i = HI.items.indexOf(it), who = it.who.length ? it.who.join(", ") : "Removed";
   const when = it.commit ? ago(it.commit.time) : "";
+  const mine = it.commit ? HI.items.filter(x => x.commits.some(c => c.hash === it.commit.hash)) : [];   // as many as a hover lights up
   const note = it.src ? "Source only" : !ms.length ? (it.cur ? "Not in the PDF" : "This file is gone now") : it.cur && it.cur.stale ? "Changed again since" : "";
   c.el.innerHTML = `<div class="sh">${wdot(it.who[0])}<b>${esc(who)}</b><span class="grow">${esc(base(it.path))}:${(it.cur ? it.cur.a : it.n0) + 1}${when ? " · " + when : ""}</span>
     ${HI.items.length > 1 ? `<span class="pos">${i + 1}/${HI.items.length}</span><button class="ib" data-a="prev" title="Previous change">${icon("up")}</button><button class="ib" data-a="next" title="Next change">${icon("down")}</button>` : ""}
     <button class="ib" data-a="close" title="Close (Esc)">${icon("x")}</button></div>
     <div class="cmp">${compareBlocks(it.old, it.now, it.src)}</div>
     <div class="sf">${it.cur && files.has(it.path) ? `<a data-a="src">Show in source</a>` : ""}${note ? `<span class="note">${note}</span>` : ""}
-      <span class="subj" title="${esc(it.commit ? it.commit.subject : "")}">${esc(it.commit ? it.commit.subject : "")}</span></div>`;
+      <span class="subj" title="${esc(it.commit ? it.commit.subject : "")}">${esc(it.commit ? it.commit.subject : "")}${mine.length > 1 && !HI.sel.commit ? ` · ${mine.indexOf(it) + 1} of ${mine.length} in this commit` : ""}</span></div>`;
   if (c.el.parentNode !== p.box) p.box.appendChild(c.el);
   const left = Math.max(4, Math.min(x0 * s - 12, p.w * s - CARD_W - 4)), hgt = c.el.offsetHeight;
   let top = y1 * s + 8;
@@ -295,7 +324,7 @@ pagesEl.addEventListener("click", e => {
 
 // the History view was shown or left
 function historyShown(on) {
-  if (on) { if (!HI.data) renderHistory(); loadHistory(!!HI.data); computeHistMarks(); }
-  else { closeHistCard(); HI.marks = []; drawHistMarks(); }
+  if (on) { renderHistory(); loadHistory(!!HI.data); computeHistMarks(); }
+  else { closeHistCard(); HI.marks = []; drawHistMarks(); HI.cleared = false; }
   renderHistNav();
 }
