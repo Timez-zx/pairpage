@@ -5,6 +5,8 @@
                                                 prints JSON with its url
   pairpage.py stop [MAIN.tex] [--all]            stop this paper's editor, or every editor; `open` starts it again
                                                 (an editor nobody has used for 30 minutes stops on its own)
+  pairpage.py gdoc DOC_LINK [--login]           set up pairpage in a Google Doc: does each step it can, prints JSON
+                                                saying what is left for the user (google-docs/setup.py)
   pairpage.py serve [MAIN.tex] [--project DIR] [--review-all]
                                                 run the editor in this terminal instead; --review-all turns every
                                                 change on disk into a suggestion, for agents that can't run `mark`
@@ -61,6 +63,12 @@ def stop(args):
         editors = [e for e in editors if os.path.join(e["paper"], e["main"]) == main]
     print(json.dumps({"stopped": [{"port": e["port"], "paper": e["paper"], "main": e["main"]}
                                   for e in editors if stop_editor(e)]}))
+
+
+def gdoc(args):
+    """Set up pairpage in a Google Doc."""
+    setup = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "google-docs", "setup.py")
+    os.execv(sys.executable, [sys.executable, setup, args.doc] + (["--login"] if args.login else []))
 
 
 def serve(args):
@@ -217,6 +225,9 @@ def main(argv=None):
     p.add_argument("main", nargs="?")
     p.add_argument("--project")
     p.add_argument("--all", action="store_true")
+    p = sub.add_parser("gdoc")
+    p.add_argument("doc")
+    p.add_argument("--login", action="store_true")
     p = sub.add_parser("mark")
     p.add_argument("files", nargs="*")
     p.add_argument("--hook", action="store_true")
@@ -236,7 +247,7 @@ def main(argv=None):
     p.add_argument("--page", type=int)
     p.add_argument("--doc")
     p.add_argument("--cwd")
-    run = {"open": open_paper, "stop": stop, "serve": serve, "mark": mark, "selection": selection, "hook": hook, "read": read, "note": note}
+    run = {"open": open_paper, "stop": stop, "gdoc": gdoc, "serve": serve, "mark": mark, "selection": selection, "hook": hook, "read": read, "note": note}
     for agent in agents:
         for name, (add_arguments, command) in hostapi.load(agent).commands().items():
             add_arguments(sub.add_parser(name))

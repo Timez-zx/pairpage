@@ -1,6 +1,6 @@
 ---
 name: open
-description: Open pairpage to edit a local LaTeX paper with a live PDF, review edits, or read and annotate a PDF alongside the paper. Use when the user asks for pairpage or refers to its PDF selections.
+description: Open pairpage to edit a local LaTeX paper with a live PDF, review edits, read and annotate a PDF alongside the paper, or work on a Google Doc with suggested edits. Use when the user asks for pairpage, refers to its PDF selections, or gives a Google Doc link to work on.
 ---
 
 # Open pairpage
@@ -28,9 +28,13 @@ For a requested rewrite, change the mapped source with `apply_patch` in Codex or
 
 ## Work on a Google Doc
 
-This needs a Google Docs connector (read and update a doc). To put the sidebar into a doc, run `sh "<plugin root>/google-docs/install.sh" DOC_LINK` once per doc; it needs the user's `clasp` sign-in and the Apps Script API turned on (the script says how). The user reloads the doc and opens **pairpage → Open sidebar**; Google asks them to authorize it once.
+When the user gives a Google Doc link ("open this doc", "work on this doc"), set it up for them; ask them only for what a program can't do.
 
-The sidebar marks the user's selection as the named range `pairpage-selection`. Read the doc, take that range's `startIndex`/`endIndex` from `namedRanges`, and treat the text there as the selection. Make requested changes as suggestions: send the edit with `writeControl.writeMode` set to `SUGGEST`, change only the words that change, and read the doc again to check they show as suggestions. The user accepts them in the doc, one by one or with **Tools → Review suggested edits → Accept all**.
+1. You need tools that read and update a Google Doc (a Google Docs connector). If you have none, tell the user to connect Google Docs to this app (Settings, Connectors), and stop there.
+2. Read the doc. If its `namedRanges` has `pairpage-selection`, the sidebar already works: go on to step 5.
+3. Run `python3 "<executable>" gdoc "DOC_LINK"`. It installs what it needs and prints JSON. If `ok` is false, tell the user its `user` text in your own short words, one step at a time. When it has a `run` command, say what will happen (for `--login`, a Google sign-in page opens and the command waits until they click Allow), then run it yourself. Otherwise wait for them to say it's done, and run `gdoc` again. Repeat until `ok` is true. Report `did` briefly.
+4. When `ok` is true, tell them its `user` text: reload the doc, open **pairpage → Open sidebar**, and the first time authorize it. Then ask them to select some text, read the doc again, and confirm you see the selection. If `pairpage-selection` doesn't appear, the sidebar isn't open or wasn't authorized: say which step to redo.
+5. The sidebar marks the user's selection as the named range `pairpage-selection`. Take its `startIndex`/`endIndex` from `namedRanges` and treat that text as the selection. Make requested changes as suggestions: send the edit with `writeControl.writeMode` set to `SUGGEST`, change only the words that change, and read the doc again to check they show as suggestions. The user accepts them in the doc, one by one or all at once with **Tools → Review suggested edits → Accept all**.
 
 ## Read and annotate a PDF
 

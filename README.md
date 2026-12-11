@@ -53,7 +53,7 @@ Ask the agent in your chat:
 
 - **A LaTeX paper:** “Use pairpage to open paper.tex”. Select a passage on the page, then ask about it or ask for a rewrite.
 - **A PDF:** with a paper open, “Use pairpage to read ~/Downloads/attention.pdf”. It opens in a reader tab; select text and ask, or “mark the passages about training cost”.
-- **A Google Doc** (Claude with the Google Docs connector): once, turn on “Google Apps Script API” at [script.google.com/home/usersettings](https://script.google.com/home/usersettings) and run `npx -y @google/clasp@3 login`. Then “Use pairpage to set up https://docs.google.com/document/d/…”, reload the doc and open **pairpage → Open sidebar**. Select text and ask; edits arrive as suggestions, and **Tools → Review suggested edits → Accept all** takes them all.
+- **A Google Doc** (Claude with the Google Docs connector): “Use pairpage to open https://docs.google.com/document/d/…”. It sets everything up and tells you the few clicks left: the first time, a Google sign-in and maybe one switch to turn on; then opening its sidebar in the doc. Edits arrive as suggestions; **Tools → Review suggested edits → Accept all** takes them all.
 - **Done:** “Close pairpage”. An editor nobody uses for 30 minutes closes on its own.
 
 ## More
