@@ -38,7 +38,7 @@ def open_paper(args):
         fail("Missing TeX tools", missing=missing, install=install_hint())
     session = host.session(args)
     try:
-        port, log, running = launcher.open_editor(main, args.review_all)
+        port, log, state = launcher.open_editor(main, args.review_all)
         chats.bind(host.name, session, main)
         host.opened(port, session)
     except PermissionError as exc:
@@ -47,7 +47,7 @@ def open_paper(args):
         fail(str(exc))
     paper = os.path.dirname(main)
     exclude_locally(paper, [os.path.join(paper, ".editor-state.json")])
-    print(json.dumps({"url": f"http://localhost:{port}", "port": port, "running": running, "log": log,
+    print(json.dumps({"url": f"http://localhost:{port}", "port": port, "running": state == "running", "updated": state == "updated", "log": log,
                       "paper": paper, "main": os.path.basename(main), "attached_to_chat": bool(session)}))
 
 

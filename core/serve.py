@@ -1,9 +1,10 @@
 """pairpage: a local page where you and an AI agent work on the same file. Today it is a live LaTeX editor
 with its PDF preview, and a reader for other PDFs.
 
-A watcher runs latexmk whenever any file in the paper folder changes on disk (saved from the page,
-from an editor, or by the agent); latexmk's exit code says whether the build failed. The page reloads
-the PDF and picks up outside edits.
+A watcher runs latexmk whenever a file the build reads changes on disk (saved from the page, from an
+editor, or by the agent); latexmk's exit code says whether the build failed. It checks the files the last
+build read (latexmk's .fls) and the sources every 0.4 s, and lists the whole folder every 2 s for new files.
+The page waits on /status for the next change, then reloads the PDF and picks up outside edits.
 
 Only changes the agent marked as its own (POST /mark, from the agent's edit hook, or a write in a followed
 session log of the agent, POST /follow) become suggestions; any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
@@ -12,7 +13,7 @@ for agents that cannot mark their edits.
 usage: python3 serve.py <paper_dir> <main.tex> [port] [--review-all]   # port: $PORT, else the first free one from 5190
 """
 import atexit, collections, hashlib, http.server, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.parse
-from common import REG_DIR, free_port, tex_env, write_json
+from common import REG_DIR, code_id, free_port, tex_env, write_json
 import hostapi
 
 REVIEW_ALL = "--review-all" in sys.argv
@@ -24,9 +25,11 @@ PORT = int(os.environ.get("PORT") or (ARGS[2] if len(ARGS) > 2 else 0)) or free_
 STEM = os.path.splitext(MAIN)[0]
 PDF = os.path.join(PAPER, STEM + ".pdf")
 LOG = os.path.join(PAPER, STEM + ".log")
+FLS = os.path.join(PAPER, STEM + ".fls")   # latexmk's recorder file: what the build read
 STATE = os.path.join(PAPER, ".editor-state.json")  # dot files: the build watcher ignores them
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
+CODE = code_id()  # the code this editor runs; `open` replaces an editor whose code has changed since
 CTYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8"}
 EDITABLE = {".tex", ".bib", ".sty", ".cls"}
 BUILD_JUNK = (".aux", ".log", ".fls", ".fdb_latexmk", ".out", ".toc", ".bbl", ".blg", ".synctex.gz",
@@ -41,20 +44,55 @@ MARK_WAIT = 3.0  # seconds a fresh, unmarked change waits for the agent's mark b
 reviews = {"list": [], "next": 1, "sent": {}}  # each chat receives its own review updates
 
 
-def inputs():
-    """mtime of every file a build could read: everything in PAPER except build output."""
-    out = {}
+TICK, WALK_EVERY, WAIT = 0.4, 2.0, 5.0   # seconds: check watched files; list the whole folder; hold a /status request
+disk = {"sources": {}, "pdf": 0}           # what the page shows of the disk: source mtimes, PDF mtime (the watcher keeps it)
+changed = threading.Condition()            # notified when status() would answer differently; rev counts those changes
+rev = {"n": int(time.time() * 1000)}       # starts anywhere: a page that saw another editor's rev gets an answer at once
+
+
+def listing():
+    """Every file in PAPER a build could read: everything except dot files and build output."""
+    out = set()
     for d, dirs, files in os.walk(PAPER):
         dirs[:] = [x for x in dirs if not x.startswith(".")]
         for f in files:
             p = os.path.join(d, f)
-            if f.startswith(".") or f.endswith(BUILD_JUNK) or p == PDF:
-                continue
-            try:
-                out[p] = os.path.getmtime(p)
-            except FileNotFoundError:
-                pass
+            if not (f.startswith(".") or f.endswith(BUILD_JUNK) or p == PDF):
+                out.add(p)
     return out
+
+
+def build_reads():
+    """The files in PAPER the last build read (INPUT lines of the .fls), or None before the first build."""
+    try:
+        with open(FLS, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    pwd, out = PAPER, set()
+    for line in lines:
+        if line.startswith("PWD "):
+            pwd = line[4:]
+        elif line.startswith("INPUT "):
+            p = os.path.realpath(os.path.join(pwd, line[6:]))
+            if p.startswith(PAPER + os.sep):
+                out.add(p)
+    return out or None
+
+
+def look(files, reads):
+    """Check the files that matter (the last build's inputs and the sources; all of them before a first build),
+    update what the page shows, and return the state a change of which means a rebuild: (files, their mtimes)."""
+    times = {}
+    for p in files:
+        if reads is None or p in reads or os.path.splitext(p)[1] in EDITABLE:
+            try:
+                times[p] = os.path.getmtime(p)
+            except OSError:
+                pass
+    disk["sources"] = {os.path.relpath(p, PAPER): t for p, t in times.items() if os.path.splitext(p)[1] in EDITABLE}
+    disk["pdf"] = os.path.getmtime(PDF) if os.path.exists(PDF) else 0
+    return frozenset(files), times
 
 
 def log_errors():
@@ -67,20 +105,39 @@ def log_errors():
         or [{"file": None, "line": None, "msg": "build failed: see " + STEM + ".log"}]
 
 
-def watch():
-    seen = None
-    while True:
-        now = inputs()
-        if now != seen:
-            seen = now
-            build["running"] = True
-            r = subprocess.run(["latexmk", "-pdf", "-synctex=1", "-interaction=nonstopmode", "-file-line-error", MAIN],
-                               cwd=PAPER, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-            build.update(running=False, ok=r.returncode == 0, finished=time.time(),
-                         errors=[] if r.returncode == 0 else log_errors())
-            seen = inputs()  # ignore what the build itself touched
-        time.sleep(0.4)
+def run_build():
+    r = subprocess.run(["latexmk", "-pdf", "-synctex=1", "-interaction=nonstopmode", "-file-line-error", MAIN],
+                       cwd=PAPER, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    build.update(running=False, ok=r.returncode == 0, finished=time.time(),
+                 errors=[] if r.returncode == 0 else log_errors())
 
+
+def watch():
+    """One loop for the disk: rebuild when a file the build reads changes (or files come or go), and tell
+    waiting pages when what they show changes. The build runs on its own thread, so pages hear of edits meanwhile."""
+    files, walked, reads, base, started, shown, worker = set(), 0.0, build_reads(), None, None, None, None
+    while True:
+        if time.monotonic() - walked >= WALK_EVERY:
+            files, walked = listing(), time.monotonic()
+        now = look(files, reads)
+        if worker and not worker.is_alive():   # a build finished: what it touched is not a change,
+            worker, reads = None, build_reads()  # but a source edited while it ran is
+            files, walked = listing(), time.monotonic()
+            now = look(files, reads)
+            edited = any(now[1].get(p) != t for p, t in started[1].items() if os.path.splitext(p)[1] in EDITABLE)
+            base = None if edited else now
+        if not worker and now != base:
+            base = started = now
+            build["running"] = True
+            worker = threading.Thread(target=run_build, daemon=True)
+            worker.start()
+        snap = json.dumps(status(), sort_keys=True)
+        if snap != shown:
+            shown = snap
+            with changed:
+                rev["n"] += 1
+                changed.notify_all()
+        time.sleep(TICK)
 
 
 def safe(rel):
@@ -119,14 +176,8 @@ def follower(agent):
 
 
 def sources():
-    out = {}
-    for d, dirs, files in os.walk(PAPER):
-        dirs[:] = [x for x in dirs if not x.startswith(".")]
-        for f in files:
-            if os.path.splitext(f)[1] in EDITABLE:
-                p = os.path.join(d, f)
-                out[os.path.relpath(p, PAPER)] = os.path.getmtime(p)
-    return out
+    """mtime of each editable source, by path relative to PAPER, as the watcher saw them last."""
+    return dict(disk["sources"])
 
 
 def rel_from_log(path):
@@ -192,8 +243,16 @@ def aux_refs():
 
 
 def status():
-    return {"mtime": os.path.getmtime(PDF) if os.path.exists(PDF) else 0, "sources": sources(), **build,
+    return {"mtime": disk["pdf"], "sources": sources(), **build,
             "reading": {"open": reading["open"], "rev": reading["rev"]}}
+
+
+def wait_status(since):
+    """status() once it differs from what a page saw at rev `since`, or after WAIT seconds; with its rev."""
+    with changed:
+        if since is not None and since == rev["n"]:
+            changed.wait(WAIT)
+        return {**status(), "rev": rev["n"]}
 
 
 def synctex(args, all_records=False):
@@ -598,11 +657,18 @@ class H(http.server.BaseHTTPRequestHandler):
         elif u.path == "/pdf" and os.path.exists(PDF):
             self.send(open(PDF, "rb").read(), "application/pdf")
         elif u.path == "/status":
-            if READ_ID.match(q.get("read", "")):
-                reading["seen"][q["read"]] = time.time()   # a reader is open
-            else:
-                seen["page"] = time.time()
-            self.send(status())
+            reader = q["read"] if READ_ID.match(q.get("read", "")) else None
+
+            def here():   # a reader is open, else the paper editor is (said again after the wait)
+                if reader:
+                    reading["seen"][reader] = time.time()
+                else:
+                    seen["page"] = time.time()
+            here()
+            since = q.get("since", "")
+            answer = wait_status(int(since) if since.isdigit() else None)   # ?since=REV: wait for the next change
+            here()
+            self.send(answer)
         elif u.path == "/selection":  # for the agent's prompt hook: what the user has selected, if the page is open
             st = read_state()
             open_, paused = time.time() - seen["page"] < 10, bool(st.get("paused"))
@@ -645,7 +711,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 return self.send({"error": "not found"}, code=404)
             self.send(open(f, "rb").read(), "application/pdf")
         elif u.path == "/main":
-            self.send({"main": MAIN, "name": os.path.basename(PAPER)})
+            self.send({"main": MAIN, "name": os.path.basename(PAPER), "code": CODE})   # the page reloads when code changes
         elif u.path == "/src":
             p = safe(q.get("f"))
             if not p or not os.path.exists(p):
@@ -775,17 +841,53 @@ class H(http.server.BaseHTTPRequestHandler):
         return {"error": "not found"}
 
 
+# What only this process knows, kept on exit for the editor that replaces it (after a pairpage update):
+# which file versions the agent wrote, and accept/reject decisions not passed on to the chats yet.
+HANDOVER = os.path.join(os.path.dirname(REG_DIR), "handover",
+                        hashlib.sha1(os.path.join(PAPER, MAIN).encode()).hexdigest()[:16] + ".json")
+
+
+def hand_over():
+    if not lock.acquire(timeout=2):
+        return
+    try:
+        data = {"time": time.time(), "marks": {k: list(v) for k, v in marks.items()}, "reviews": reviews}
+    finally:
+        lock.release()
+    try:
+        os.makedirs(os.path.dirname(HANDOVER), exist_ok=True)
+        write_json(HANDOVER, data)
+    except OSError:
+        pass
+
+
+def take_over():
+    try:
+        with open(HANDOVER, encoding="utf-8") as f:
+            data = json.load(f)
+        os.remove(HANDOVER)
+    except (OSError, ValueError):
+        return
+    if time.time() - data.get("time", 0) > 120:   # from an editor closed long ago: the files may have changed since
+        return
+    for rel, hashes in data.get("marks", {}).items():
+        marks[rel] = collections.deque(hashes, maxlen=20)
+    if isinstance(data.get("reviews"), dict):
+        reviews.update(data["reviews"])
+
+
 def register():
     """Write REG_DIR/<port>.json so prompt hooks can find this editor; removed again on exit."""
     os.makedirs(REG_DIR, exist_ok=True)
     path = os.path.join(REG_DIR, f"{PORT}.json")
-    write_json(path, {"port": PORT, "pid": os.getpid(), "paper": PAPER, "main": MAIN, "started": time.time()})
+    write_json(path, {"port": PORT, "pid": os.getpid(), "paper": PAPER, "main": MAIN, "started": time.time(), "code": CODE})
 
     def drop():
         try:
             os.remove(path)
         except OSError:
             pass
+        hand_over()
     atexit.register(drop)
     for sig in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda *_: sys.exit(0))
@@ -804,6 +906,8 @@ try:
 except OSError as e:
     sys.exit(f"pairpage: port {PORT} is busy ({e.strerror}); pass another port")
 adopt_old_folder()
+take_over()
+look(listing(), build_reads())   # so the first /status already lists the sources
 register()
 threading.Thread(target=watch, daemon=True).start()
 print(f"pairpage: editing {PAPER}/{MAIN} at http://localhost:{PORT}", flush=True)

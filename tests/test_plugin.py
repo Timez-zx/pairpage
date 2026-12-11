@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -188,6 +189,125 @@ class PluginTest(unittest.TestCase):
             api('/read/state', {'id':doc,'page':1,'paused':True})
             for host in ('codex', 'claude'):
                 self.assertEqual(hook(host, 'UserPromptSubmit'), '')
+
+
+    def test_update_replaces_editor(self):
+        """`open` after a pairpage update replaces the old editor on its port, keeping what only it knew."""
+        with tempfile.TemporaryDirectory(prefix='pairpage update ') as tmp:
+            folder = Path(tmp).resolve()
+            plugin = folder / 'pairpage'
+            junk = shutil.ignore_patterns('__pycache__', '*.pdf', '*.aux', '*.log', '*.fls', '*.fdb_latexmk', '*.synctex.gz', '.*')
+            for part in ('core', 'hosts', 'example'):
+                shutil.copytree(ROOT / part, plugin / part, ignore=junk)
+            main = plugin / 'example/main.tex'
+            env = dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'))
+            servers = folder / 'cache/pairpage/servers'
+            def cli(*args):
+                return json.loads(subprocess.check_output([sys.executable, plugin / 'core/pairpage.py', *args],
+                                                          env=env, cwd=folder, text=True, timeout=30))
+            def editor(port):
+                return json.loads((servers / f'{port}.json').read_text())
+            first = cli('open', '--agent', 'opencode', main)
+            self.addCleanup(lambda: [os.kill(json.loads(f.read_text())['pid'], signal.SIGTERM) for f in servers.glob('*.json')])
+            def api(path, body=None):
+                data = json.dumps(body).encode() if body is not None else None
+                with urlopen(first['url'] + path, data=data, timeout=5) as response:
+                    return json.load(response)
+            old = editor(first['port'])
+            self.assertEqual(api('/main')['code'], old['code'])
+            api('/status')
+            api('/mark?f=sections/intro.tex', {})
+            self.assertEqual(api('/src?f=sections/intro.tex')['by'], 'agent')
+            api('/review', {'items': [{'action': 'accept', 'file': 'sections/intro.tex', 'line': 2}]})
+            self.assertTrue(cli('open', '--agent', 'opencode', main)['running'])
+
+            with (plugin / 'core/static/style.css').open('a') as css:
+                css.write('\n/* a newer pairpage */\n')
+            second = cli('open', '--agent', 'opencode', main)
+            self.assertTrue(second['updated'])
+            self.assertFalse(second['running'])
+            self.assertEqual(second['url'], first['url'])
+            new = editor(second['port'])
+            self.assertNotEqual(new['pid'], old['pid'])
+            self.assertNotEqual(new['code'], old['code'])
+            self.assertEqual(api('/main')['code'], new['code'])
+            # handed over: the agent's mark, and the decision not passed on to the chat yet
+            self.assertEqual(api('/src?f=sections/intro.tex')['by'], 'agent')
+            api('/status')
+            self.assertEqual(len(api('/selection?consumer=chat')['reviews']), 1)
+            self.assertTrue(cli('open', '--agent', 'opencode', main)['running'])
+
+            # an editor still running from before the rename (registered under texvibe) gives way too
+            for f in servers.glob('*.json'):
+                os.kill(json.loads(f.read_text())['pid'], signal.SIGTERM)
+            deadline = time.monotonic() + 10
+            while list(servers.glob('*.json')) and time.monotonic() < deadline:
+                time.sleep(.1)
+            renamed = folder / 'cache/texvibe/servers'
+            renamed.mkdir(parents=True)
+            old = subprocess.Popen([sys.executable, plugin / 'core/serve.py', main.parent, main.name, '5299'], env=env,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.addCleanup(old.kill)
+            reaped = ThreadPoolExecutor(max_workers=1).submit(old.wait)   # real editors are detached: no zombie to see
+            deadline = time.monotonic() + 10
+            while not (servers / '5299.json').exists() and time.monotonic() < deadline:
+                time.sleep(.1)
+            (servers / '5299.json').rename(renamed / '5299.json')
+            third = cli('open', '--agent', 'opencode', main)
+            self.assertTrue(third['updated'])
+            self.assertEqual(third['port'], 5299)
+            self.assertIsNotNone(reaped.result(5))
+
+
+    def test_status_waits_for_changes(self):
+        """/status?since=REV waits for a change; only files the build reads (and new files) start a build."""
+        with tempfile.TemporaryDirectory(prefix='pairpage watch ') as tmp:
+            folder = Path(tmp).resolve()
+            paper = folder / 'example'
+            shutil.copytree(ROOT / 'example', paper, ignore=shutil.ignore_patterns('*.pdf', '*.aux', '*.log', '*.fls', '*.fdb_latexmk', '.*'))
+            (paper / 'notes.txt').write_text('not read by the build\n')
+            env = dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'))
+            info = json.loads(subprocess.check_output([sys.executable, ROOT / 'core/pairpage.py', 'open', '--agent', 'opencode',
+                                                       paper / 'main.tex'], env=env, cwd=folder, text=True, timeout=30))
+            servers = folder / 'cache/pairpage/servers'
+            self.addCleanup(lambda: [os.kill(json.loads(f.read_text())['pid'], signal.SIGTERM) for f in servers.glob('*.json')])
+            def api(path):
+                with urlopen(info['url'] + path, timeout=15) as response:
+                    return json.load(response)
+            def built():
+                deadline = time.monotonic() + 45
+                while time.monotonic() < deadline:
+                    state = api('/status')
+                    if state['finished'] and not state['running']:
+                        return state
+                    time.sleep(.2)
+                self.fail(str(state))
+            first = built()
+            self.assertIn('sections/intro.tex', first['sources'])
+            time.sleep(1)
+            rev = api('/status')['rev']
+            start = time.monotonic()
+            self.assertEqual(api(f'/status?since={rev}')['rev'], rev)   # nothing changed: held, then the same answer
+            self.assertGreater(time.monotonic() - start, 3)
+            (paper / 'notes.txt').write_text('changed, still not read\n')
+            time.sleep(2.5)
+            self.assertEqual(api('/status')['finished'], first['finished'])
+            rev = api('/status')['rev']
+            def edit():
+                time.sleep(.5)
+                with (paper / 'sections/intro.tex').open('a') as source:
+                    source.write('\n% edited\n')
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(edit)
+                start = time.monotonic()
+                answer = api(f'/status?since={rev}')
+            self.assertLess(time.monotonic() - start, 2)
+            self.assertNotEqual(answer['rev'], rev)
+            self.assertNotEqual(answer['sources']['sections/intro.tex'], first['sources']['sections/intro.tex'])
+            deadline = time.monotonic() + 45
+            while api('/status')['finished'] == first['finished'] and time.monotonic() < deadline:
+                time.sleep(.2)
+            self.assertNotEqual(built()['finished'], first['finished'])
 
 
 if __name__ == '__main__':

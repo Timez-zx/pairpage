@@ -1,9 +1,25 @@
 """Shared by serve.py and pairpage.py: where running editors register, the TeX search path, free ports."""
-import errno, glob, json, os, socket, tempfile
+import errno, glob, hashlib, json, os, signal, socket, tempfile, time
 
 # Each running editor writes <port>.json here so prompt hooks can find the editor for their project.
 REG_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "pairpage", "servers")
 FIRST_PORT = 5190
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the pairpage checkout or installed plugin
+
+
+def code_id():
+    """Fingerprint of the pairpage code here, and of where it is: an editor started from other code is out of date."""
+    h = hashlib.sha1(ROOT.encode())
+    for top in ("core", "hosts"):
+        for d, dirs, files in sorted(os.walk(os.path.join(ROOT, top))):
+            dirs[:] = sorted(x for x in dirs if x != "__pycache__")
+            for f in sorted(files):
+                if f.endswith((".py", ".html", ".js", ".css", ".json", ".gitattributes")):
+                    p = os.path.join(d, f)
+                    h.update(os.path.relpath(p, ROOT).encode())
+                    with open(p, "rb") as fh:
+                        h.update(fh.read())
+    return h.hexdigest()[:16]
 
 
 def tex_env():
@@ -49,10 +65,10 @@ def alive(pid):
         return False
 
 
-def running_editors():
+def running_editors(reg_dir=REG_DIR):
     """Registered editors whose process is still alive; stale entries are removed."""
     out = []
-    for f in glob.glob(os.path.join(REG_DIR, "*.json")):
+    for f in glob.glob(os.path.join(reg_dir, "*.json")):
         try:
             with open(f, encoding="utf-8") as fh:
                 s = json.load(fh)
@@ -66,3 +82,29 @@ def running_editors():
             except OSError:
                 pass
     return out
+
+
+def stop_editor(editor, wait=5):
+    """End a running editor (it hands its in-memory state to the next one) and wait until its port is free."""
+    try:
+        os.kill(int(editor["pid"]), signal.SIGTERM)
+    except (ProcessLookupError, ValueError, TypeError):
+        pass
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        if not alive(editor["pid"]) and port_free(editor["port"]):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+# Where editors registered before pairpage was renamed from texvibe.
+RENAMED_REG_DIR = os.path.join(os.path.dirname(os.path.dirname(REG_DIR)), "texvibe", "servers")
+
+
+def stop_renamed(main_abs):
+    """Stop an editor still running for this paper from before the rename; return its port, now free, or None."""
+    for e in running_editors(RENAMED_REG_DIR):
+        if os.path.join(e["paper"], e["main"]) == main_abs and stop_editor(e):
+            return e["port"]
+    return None

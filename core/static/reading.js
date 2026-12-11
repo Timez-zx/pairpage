@@ -26,9 +26,11 @@ async function startReader() {
   shareReading();
   readerPoll();
 }
-async function readerPoll() {   // also tells the server this reader is open
-  try { readingStatus((await (await api("/status?read=" + READER)).json()).reading); } catch {}
-  setTimeout(readerPoll, 700);
+let readerRev = "";
+async function readerPoll() {   // also tells the server this reader is open; the server holds it until something changes
+  let again = 700;
+  try { const s = await (await api(`/status?read=${READER}&since=${readerRev}`)).json(); readerRev = s.rev; again = 0; readingStatus(s.reading); } catch {}
+  setTimeout(readerPoll, again);
 }
 function shareReading() {   // which PDF, which page, what is selected: for the agent's prompt hook
   postJSON("/read/state", shareOn ? { id: READER, page: PV.pages.length ? currentPage() : null, pages: PV.pages.length, selection: selShare() }

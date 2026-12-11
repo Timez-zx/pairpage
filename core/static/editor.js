@@ -199,9 +199,13 @@ function renderBuild(s) {
 }
 $("#build").onclick = () => { if ($("#build").classList.contains("err")) $("#problems").style.display = "block"; };
 
+// The server holds each /status until something changes (or a few seconds pass), so this asks again at once.
+let statusRev = "";
 async function poll() {
+  let again = 700;   // after an error: the server may be restarting
   try {
-    const s = await (await api("/status")).json();
+    const s = await (await api("/status?since=" + statusRev)).json();
+    statusRev = s.rev; again = 0;
     sources = s.sources;
     const keys = Object.keys(sources).sort().join("|");
     if (keys !== treeKeys) {
@@ -219,7 +223,7 @@ async function poll() {
     readingStatus(s.reading);
     if (s.mtime && s.mtime !== pdfMtime && !loadingPdf) { pdfMtime = s.mtime; loadRefs(); if (!PV.src) await loadPdf(); }   // History's diff PDF stays up
   } catch (e) { console.warn(e); const pill = $("#build"); pill.className = "pill err"; pill.innerHTML = icon("alert") + "Server not reachable"; }
-  setTimeout(poll, 700);
+  setTimeout(poll, again);
 }
 
 /* ---------------- what you're looking at, for the agent ---------------- */

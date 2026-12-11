@@ -6,7 +6,7 @@ import shlex
 import sys
 
 import chats
-from common import free_port, port_free
+from common import code_id, free_port, port_free, stop_editor, stop_renamed
 from hostapi import Host, hook_json
 from paper import SERVE, editor_for, exclude_locally, fail, install_hint, missing_tools, protected, resolve_main
 
@@ -47,8 +47,14 @@ def setup(args):
     paper, main = os.path.dirname(main_abs), os.path.basename(main_abs)
     missing = missing_tools()
 
-    # already running for this paper (from an earlier session)?
+    # already running for this paper (from an earlier session)? An editor from older pairpage (or texvibe) code is stopped,
+    # keeping its port, so the preview tool starts the new code there and the open page reloads into it.
     live = editor_for(main_abs)
+    old_port = None
+    if live and live.get("code") != code_id() and stop_editor(live):
+        old_port, live = live["port"], None
+    elif not live:
+        old_port = stop_renamed(main_abs)
 
     path = os.path.join(project, ".claude", "launch.json")
     data = {"version": "0.0.1", "configurations": []}
@@ -63,6 +69,8 @@ def setup(args):
     taken_ports = {c.get("port") for c in others}
     if live:
         port = live["port"]
+    elif old_port and old_port not in taken_ports and port_free(old_port):
+        port = old_port
     elif mine and mine.get("port") and mine["port"] not in taken_ports and port_free(mine["port"]):
         port = mine["port"]
     else:
@@ -87,7 +95,7 @@ def setup(args):
     if not missing:
         chats.bind(HOST.name, args.session_id, main_abs)
     print(json.dumps({
-        "name": name, "port": port, "url": f"http://localhost:{port}", "running": bool(live),
+        "name": name, "port": port, "url": f"http://localhost:{port}", "running": bool(live), "updated": bool(old_port),
         "paper": os.path.relpath(paper, project) or ".", "main": main,
         "missing": missing, "install": install_hint() if missing else None,
         # an app-started server can't read these folders (macOS privacy protection): start it from the shell
