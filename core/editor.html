@@ -47,6 +47,7 @@
   <div id="divider" title="Drag to resize"></div>
   <section id="pdfpane">
     <div id="pdfbar">
+      <span id="mdname" title="The preview shows the file open in the editor"></span>
       <input id="pgin" value="1" title="Go to page"><span id="pgtot">/ 1</span>
       <span class="sep"></span>
       <button class="ib" id="zout" title="Zoom out (−)"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6"/></svg></button>
@@ -75,6 +76,7 @@
     </div>
     <div id="diffbar" hidden></div>
     <div id="viewer" tabindex="0"><div id="pages"></div></div>
+    <div id="mdview" tabindex="0"><article id="mdbody"></article></div>
   </section>
 </div>
 <div id="help">
@@ -83,26 +85,32 @@
   <div><span>Open a file</span><kbd>⌘P</kbd></div>
   <div><span>Sidebar</span><kbd>⌘B</kbd></div>
   <div><span>Find / replace</span><span><kbd>⌘F</kbd> <kbd>⌥⌘F</kbd></span></div>
-  <div><span>Complete \cite, \ref, \begin</span><kbd>⌃Space</kbd></div>
-  <div><span>Go to label / citation / file</span><span><kbd>⌘</kbd>+click</span></div>
-  <div><span>Show this line in the PDF</span><kbd>⌘↩</kbd></div>
+  <div class="tex"><span>Complete \cite, \ref, \begin</span><kbd>⌃Space</kbd></div>
+  <div class="tex"><span>Go to label / citation / file</span><span><kbd>⌘</kbd>+click</span></div>
+  <div class="tex"><span>Show this line in the PDF</span><kbd>⌘↩</kbd></div>
+  <div class="mdo"><span>Show this line in the preview</span><kbd>⌘↩</kbd></div>
   <h4>REVIEWING SUGGESTED EDITS</h4>
   <div><span>Next / previous edit</span><span><kbd>⌥]</kbd> <kbd>⌥[</kbd></span></div>
   <div><span>Accept / reject this edit</span><span><kbd>⌥↩</kbd> <kbd>⇧⌥⌫</kbd></span></div>
   <div><span>Show the full diff</span><kbd>⌥D</kbd></div>
-  <div><span>Edits on the PDF: show / hide</span><kbd>H</kbd></div>
-  <h4>PDF</h4>
-  <div><span>Zoom at the pointer</span><span>pinch · <kbd>⌘</kbd>+scroll</span></div>
-  <div><span>Zoom in / out / fit width</span><span><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></span></div>
-  <div><span>Zoom to an area</span><span><kbd>⇧</kbd>+drag</span></div>
-  <div><span>Magnifier</span><span>hold <kbd>⌥</kbd></span></div>
-  <div><span>Pan</span><span>hold <kbd>Space</kbd>+drag</span></div>
-  <div><span>Copy PDF text</span><span>drag, then <kbd>⌘C</kbd></span></div>
-  <div><span>Ask about a passage in chat</span><span>select it, then write in chat</span></div>
-  <div><span>Jump to the source line</span><span>double-click</span></div>
-  <h4>READING A PAPER</h4>
-  <div><span>Read a downloaded paper in its own tab</span><span>drop its PDF on the PDF</span></div>
-  <div><span>Next / previous reading note</span><span><kbd>]</kbd> <kbd>[</kbd></span></div>
+  <div class="tex"><span>Edits on the PDF: show / hide</span><kbd>H</kbd></div>
+  <div class="mdo"><span>Edits in the preview: show / hide</span><kbd>H</kbd></div>
+  <h4 class="tex">PDF</h4>
+  <div class="tex"><span>Zoom at the pointer</span><span>pinch · <kbd>⌘</kbd>+scroll</span></div>
+  <div class="tex"><span>Zoom in / out / fit width</span><span><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></span></div>
+  <div class="tex"><span>Zoom to an area</span><span><kbd>⇧</kbd>+drag</span></div>
+  <div class="tex"><span>Magnifier</span><span>hold <kbd>⌥</kbd></span></div>
+  <div class="tex"><span>Pan</span><span>hold <kbd>Space</kbd>+drag</span></div>
+  <div class="tex"><span>Copy PDF text</span><span>drag, then <kbd>⌘C</kbd></span></div>
+  <div class="tex"><span>Ask about a passage in chat</span><span>select it, then write in chat</span></div>
+  <div class="tex"><span>Jump to the source line</span><span>double-click</span></div>
+  <h4 class="mdo">PREVIEW</h4>
+  <div class="mdo"><span>Ask about a passage in chat</span><span>select it, then write in chat</span></div>
+  <div class="mdo"><span>Jump to the source line</span><span>double-click</span></div>
+  <div class="mdo"><span>Review a suggested edit</span><span>click the bar beside it</span></div>
+  <h4 class="tex">READING A PAPER</h4>
+  <div class="tex"><span>Read a downloaded paper in its own tab</span><span>drop its PDF on the PDF</span></div>
+  <div class="tex"><span>Next / previous reading note</span><span><kbd>]</kbd> <kbd>[</kbd></span></div>
 </div>
 <div id="pal"><div class="box"><input id="palin" placeholder="Open a file…" autocomplete="off" spellcheck="false"><div id="pallist"></div></div></div>
 <div id="zoombox"></div>
@@ -128,6 +136,7 @@
 <script src="/static/review.js"></script>
 <script src="/static/viewer.js"></script>
 <script src="/static/writing.js"></script>
+<script src="/static/markdown.js"></script>
 <script src="/static/history.js"></script>
 <script src="/static/reading.js"></script>
 <script src="/static/main.js"></script>

@@ -22,7 +22,7 @@ ed.on("scroll", () => scheduleShare());
 async function fetchSrc(path) { const r = await api("/src?f=" + enc(path)); return r.ok ? r.json() : null; }
 async function load(path) {
   const d = await fetchSrc(path); if (!d) return null;
-  const doc = CodeMirror.Doc(d.text, "stex");
+  const doc = CodeMirror.Doc(d.text, MD.on ? mdMode() : "stex");
   const f = { doc, mtime: d.mtime, gen: doc.changeGeneration(), conflict: false };
   files.set(path, f);
   return f;
@@ -49,6 +49,7 @@ async function openFile(path, line, opts = {}) {
   if (!tabs.includes(path)) tabs.push(path);
   if (active !== path) { ed.swapDoc(f.doc); active = path; CodeMirror.signal(ed, "cursorActivity", ed); refreshSpell(); }
   renderTabs(); renderTree(); renderBanner(); refreshDirty(); scheduleWords(0);
+  if (MD.on) mdShow();   // the preview follows the open file
   if (line) {
     const pos = { line: line - 1, ch: opts.ch || 0 };
     ed.setCursor(pos); showAt(pos);
@@ -148,7 +149,7 @@ let wordsT;
 function scheduleWords(ms = 400) {
   clearTimeout(wordsT);
   wordsT = setTimeout(() => {
-    const t = ed.getValue().replace(/(^|[^\\])%.*$/gm, "$1").replace(/\\[a-zA-Z@]+\*?/g, " ").replace(/[{}$\\&~^_[\]]/g, " ");
+    const t = MD.on ? ed.getValue() : ed.getValue().replace(/(^|[^\\])%.*$/gm, "$1").replace(/\\[a-zA-Z@]+\*?/g, " ").replace(/[{}$\\&~^_[\]]/g, " ");
     const n = (t.match(/[A-Za-z0-9À-ɏ]+(?:['’-][A-Za-z]+)*/g) || []).length + (t.match(/[一-鿿]/g) || []).length;
     $("#words").textContent = `≈ ${n.toLocaleString()} words`;
   }, ms);
@@ -197,6 +198,7 @@ function renderBanner() {
 let pdfMtime = 0, loadingPdf = false, lastProblems = "", lastFinished = 0;
 function renderBuild(s) {
   const pill = $("#build");
+  if (MD.on) { pill.className = "pill ok"; pill.innerHTML = `${icon("check")}Live preview`; return; }   // nothing is built
   if (s.running) { pill.className = "pill"; pill.innerHTML = '<span class="spin"></span>Compiling…'; }
   else if (!s.ok) { pill.className = "pill err"; pill.innerHTML = `${icon("alert")}${s.errors.length} error${s.errors.length === 1 ? "" : "s"}`; }
   else { pill.className = "pill ok"; pill.innerHTML = `${icon("check")}Compiled ${new Date((s.finished || s.mtime) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`; }

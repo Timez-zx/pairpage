@@ -1,11 +1,11 @@
-"""The paper and its editors: find the main .tex, check TeX, keep machine-local files out of git, reach a running editor."""
+"""The paper (or Markdown file) and its editors: find the main .tex, check TeX, keep machine-local files out of git,
+reach a running editor."""
 import json, os, re, shutil, subprocess, sys, urllib.request
 
-from common import LIBRARY, LIBRARY_MAIN, running_editors, tex_env
+from common import LIBRARY, LIBRARY_MAIN, SKIP_DIRS, kind, running_editors, tex_env
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVE = os.path.join(HERE, "serve.py")
-SKIP_DIRS = {"node_modules", "build", "out", "dist", "__pycache__", "venv"}
 TOOLS = ("latexmk", "pdflatex", "synctex")
 
 
@@ -40,7 +40,7 @@ def resolve_main(arg, project):
         return p
     mains = find_mains(project)
     if not mains:
-        fail(f"no .tex file with \\documentclass under {project}; pass the main file")
+        fail(f"no .tex file with \\documentclass under {project}; pass the main file (a .tex file, or a Markdown file)")
     if len(mains) > 1:
         fail("several main .tex files; pass one", 3, candidates=[os.path.relpath(m, project) for m in mains])
     return os.path.realpath(mains[0])
@@ -56,7 +56,10 @@ def install_hint():
     return "install TeX Live (https://tug.org/texlive/) with latexmk and synctex"
 
 
-def missing_tools():
+def missing_tools(main=None):
+    """The TeX tools `main` needs that are not installed; a Markdown file needs none."""
+    if main and kind(main) == "md":
+        return []
     path = tex_env()["PATH"]
     return [t for t in TOOLS if not shutil.which(t, path=path)]
 

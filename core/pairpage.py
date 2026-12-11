@@ -2,7 +2,8 @@
 """pairpage command line. Agent-neutral: any agent (or person) that can run a command can use it.
 
   pairpage.py open --agent AGENT [MAIN.tex]      start or reuse the editor in the background and attach it to this chat;
-                                                prints JSON with its url
+                                                prints JSON with its url. MAIN can be a Markdown file (FILE.md): it
+                                                opens with a rendered preview, and needs no TeX
   pairpage.py stop [MAIN.tex] [--all]            stop this paper's editor, or every editor; `open` starts it again
                                                 (an editor nobody has used for 30 minutes stops on its own)
   pairpage.py serve [MAIN.tex] [--project DIR] [--review-all]
@@ -37,7 +38,7 @@ from paper import (SERVE, editor_for, editor_with, editors_for, exclude_locally,
 def open_paper(args):
     host = hostapi.load(args.agent)
     main = resolve_main(args.main, os.path.realpath(args.project or os.getcwd()))
-    missing = missing_tools()
+    missing = missing_tools(main)
     if missing:
         fail("Missing TeX tools", missing=missing, install=install_hint())
     session = host.session(args)
@@ -60,8 +61,9 @@ def stop(args):
     editors = running_editors() + running_editors(RENAMED_REG_DIR)
     if not args.all:
         project = os.path.realpath(args.project or os.getcwd())
-        main = resolve_main(args.main, project) if args.main or find_mains(project) else library_main()   # no paper here: the library
-        editors = [e for e in editors if os.path.join(e["paper"], e["main"]) == main]
+        here = [] if args.main or find_mains(project) else editors_for(project)   # no paper to find: a Markdown file's editor, if one is open here
+        main = resolve_main(args.main, project) if args.main or find_mains(project) else library_main()   # nothing open here: the library
+        editors = here or [e for e in editors if os.path.join(e["paper"], e["main"]) == main]
     print(json.dumps({"stopped": [{"port": e["port"], "paper": e["paper"], "main": e["main"]}
                                   for e in editors if stop_editor(e)]}))
 

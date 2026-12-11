@@ -1,5 +1,5 @@
-"""pairpage: a local page where you and an AI agent work on the same file. Today it is a live LaTeX editor
-with its PDF preview, and a reader for other PDFs.
+"""pairpage: a local page where you and an AI agent work on the same file. It is a live LaTeX editor with its
+PDF preview, a Markdown editor with its rendered preview, and a reader for other PDFs.
 
 A watcher runs latexmk whenever a file the build reads changes on disk (saved from the page, from an
 editor, or by the agent); latexmk's exit code says whether the build failed. It checks the files the last
@@ -12,12 +12,15 @@ Only changes the agent marked as its own (POST /mark, from the agent's edit hook
 session log of the agent, POST /follow) become suggestions; any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
 for agents that cannot mark their edits.
 
+With a Markdown file (.md) for main.tex nothing is built: the page renders the preview itself, as you type, and
+the watcher only says when a Markdown file of the folder changed on disk.
+
 With "-" for main.tex it is the reading library: no paper, only readers, for PDFs read on their own.
 
 usage: python3 serve.py <paper_dir> <main.tex> [port] [--review-all]   # port: $PORT, else the first free one from 5190
 """
 import atexit, collections, hashlib, http.server, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.parse
-from common import LIBRARY_MAIN, REG_DIR, code_id, free_port, tex_env, write_json
+from common import LIBRARY_MAIN, REG_DIR, SKIP_DIRS, code_id, free_port, kind, tex_env, write_json
 import hostapi
 
 REVIEW_ALL = "--review-all" in sys.argv
@@ -25,6 +28,7 @@ ARGS = [a for a in sys.argv[1:] if a != "--review-all"]
 PAPER = os.path.realpath(ARGS[0])
 MAIN = ARGS[1]
 LIBRARY = MAIN == LIBRARY_MAIN   # no paper: readers only (pairpage.py read with no paper open)
+MARKDOWN = not LIBRARY and kind(MAIN) == "md"   # a Markdown file: the page renders its preview, nothing is built
 # $PORT wins: an app that starts the server from a launch configuration sets it when it moves the server to another port
 PORT = int(os.environ.get("PORT") or (ARGS[2] if len(ARGS) > 2 else 0)) or free_port()
 STEM = os.path.splitext(MAIN)[0]
@@ -36,7 +40,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
 CODE = code_id()  # the code this editor runs; `open` replaces an editor whose code has changed since
 CTYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8"}
-EDITABLE = {".tex", ".bib", ".sty", ".cls"}
+EDITABLE = {".md", ".markdown", os.path.splitext(MAIN)[1]} if MARKDOWN else {".tex", ".bib", ".sty", ".cls"}
+IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml",
+          ".webp": "image/webp", ".avif": "image/avif", ".bmp": "image/bmp", ".ico": "image/x-icon"}   # what a Markdown preview may show
+MD_MAX, MD_DIRS, MD_DEPTH = 300, 1500, 4   # Markdown files listed at most; folders looked into at most; how deep
 BUILD_JUNK = (".aux", ".log", ".fls", ".fdb_latexmk", ".out", ".toc", ".bbl", ".blg", ".synctex.gz",
               ".lof", ".lot", ".nav", ".snm", ".bcf", ".run.xml")
 
@@ -58,8 +65,40 @@ PAUSED = 5.0                               # a longer gap between two checks: th
 used = {"at": time.time()}                 # the last request: an open page asks at least every WAIT seconds
 
 
+def markdown_files():
+    """The folder's Markdown files, the nearest first: at most MD_MAX of them, from at most MD_DIRS folders no deeper
+    than MD_DEPTH. A Markdown file can sit in a large folder (a whole repository, a notes folder), which is not walked whole."""
+    out, level, looked = [os.path.join(PAPER, MAIN)], [PAPER], 0
+    for _ in range(MD_DEPTH + 1):
+        below = []
+        for d in level:
+            if looked >= MD_DIRS or len(out) > MD_MAX:
+                break
+            looked += 1
+            try:
+                entries = sorted(os.scandir(d), key=lambda e: e.name)
+            except OSError:
+                continue
+            for e in entries:
+                try:
+                    if e.name.startswith("."):
+                        continue
+                    if e.is_dir(follow_symlinks=False):
+                        if e.name not in SKIP_DIRS:
+                            below.append(e.path)
+                    elif os.path.splitext(e.name)[1] in EDITABLE and e.path != out[0]:
+                        out.append(e.path)
+                except OSError:
+                    pass
+        level = below
+    return set(out[:MD_MAX])
+
+
 def listing():
-    """Every file in PAPER a build could read: everything except dot files and build output."""
+    """Every file in PAPER a build could read: everything except dot files and build output.
+    With a Markdown main: the folder's Markdown files (nothing is built, so nothing else matters)."""
+    if MARKDOWN:
+        return markdown_files()
     out = set()
     for d, dirs, files in os.walk(PAPER):
         dirs[:] = [x for x in dirs if not x.startswith(".")]
@@ -99,7 +138,7 @@ def look(files, reads):
             except OSError:
                 pass
     disk["sources"] = {os.path.relpath(p, PAPER): t for p, t in times.items() if os.path.splitext(p)[1] in EDITABLE}
-    disk["pdf"] = os.path.getmtime(PDF) if os.path.exists(PDF) else 0
+    disk["pdf"] = os.path.getmtime(PDF) if os.path.exists(PDF) and not MARKDOWN else 0   # Markdown: the page has no PDF to load
     return frozenset(files), times
 
 
@@ -138,7 +177,7 @@ def watch():
                 now = look(files, reads)
                 edited = any(now[1].get(p) != t for p, t in started[1].items() if os.path.splitext(p)[1] in EDITABLE)
                 base = None if edited else now
-            if not worker and now != base:
+            if not worker and now != base and not MARKDOWN:   # Markdown: nothing to build, the page renders it
                 base = started = now
                 build["running"] = True
                 worker = threading.Thread(target=run_build, daemon=True)
@@ -654,12 +693,14 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def send(self, body, ctype="application/json", code=200):
+    def send(self, body, ctype="application/json", code=200, headers=()):
         if isinstance(body, (dict, list)):
             body = json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -683,6 +724,13 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send(open(p, "rb").read(), CTYPES.get(os.path.splitext(p)[1], "application/octet-stream"))
         elif u.path == "/pdf" and os.path.exists(PDF):
             self.send(open(PDF, "rb").read(), "application/pdf")
+        elif u.path == "/file":   # a picture the Markdown preview shows: an image file inside the folder, nothing else
+            p = os.path.realpath(os.path.join(PAPER, q.get("f") or ""))
+            ctype = IMAGES.get(os.path.splitext(p)[1].lower())
+            if not MARKDOWN or not ctype or not p.startswith(PAPER + os.sep) or not os.path.isfile(p):
+                return self.send({"error": "not found"}, code=404)
+            # opened as a page of its own, an SVG could run scripts with this editor's rights: the sandbox takes them away
+            self.send(open(p, "rb").read(), ctype, headers=[("Content-Security-Policy", "sandbox"), ("X-Content-Type-Options", "nosniff")])
         elif u.path == "/status":
             reader = q["read"] if READ_ID.match(q.get("read", "")) else None
 
@@ -738,7 +786,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 return self.send({"error": "not found"}, code=404)
             self.send(open(f, "rb").read(), "application/pdf")
         elif u.path == "/main":
-            self.send({"main": MAIN, "name": os.path.basename(PAPER), "code": CODE})   # the page reloads when code changes
+            self.send({"main": MAIN, "name": os.path.basename(PAPER), "code": CODE,   # the page reloads when code changes
+                       "kind": "md" if MARKDOWN else "tex"})
         elif u.path == "/src":
             p = safe(q.get("f"))
             if not p or not os.path.exists(p):

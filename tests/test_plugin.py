@@ -11,6 +11,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -406,6 +407,67 @@ class PluginTest(unittest.TestCase):
             self.assertEqual(json.load(r)['notes'][0]['note'], 'Library note')
         self.assertEqual(json.loads(run('stop'))['stopped'][0]['port'], port)   # no paper in this folder: stop closes the library
 
+
+    def test_markdown_file(self):
+        """A Markdown file opens with a preview the page renders: nothing is built, and no TeX is needed. Its folder's
+        Markdown files are the sources, its pictures are served, and the agent's edits are suggestions as in a paper."""
+        import paper
+        tools, paper.TOOLS = paper.TOOLS, ('a-tex-tool-nobody-has',)
+        try:
+            self.assertEqual(paper.missing_tools('paper.tex'), ['a-tex-tool-nobody-has'])
+            self.assertEqual(paper.missing_tools('notes.md'), [])
+        finally:
+            paper.TOOLS = tools
+        folder = self.enterContext(workspace('pairpage markdown '))
+        notes = folder / 'notes'
+        (notes / 'sub').mkdir(parents=True)
+        (notes / 'node_modules/pkg').mkdir(parents=True)
+        (notes / 'README.md').write_text('# Notes\n\nA paragraph.\n\n![a dot](dot.png)\n')
+        (notes / 'sub/more.md').write_text('# More\n')
+        (notes / 'node_modules/pkg/README.md').write_text('# someone else\'s\n')
+        (notes / 'plain.txt').write_text('not Markdown\n')
+        (notes / 'dot.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+        before = sorted(p.name for p in notes.iterdir())
+        env = dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'))
+        def cli(*args):
+            return subprocess.check_output([sys.executable, ROOT / 'core/pairpage.py', *args], env=env, cwd=folder, text=True, timeout=30)
+        info = json.loads(cli('open', '--agent', 'opencode', notes / 'README.md'))
+        def api(path, body=None):
+            data = json.dumps(body).encode() if body is not None else None
+            with urlopen(info['url'] + path, data=data, timeout=15) as response:
+                return json.load(response)
+        self.assertEqual(api('/main')['kind'], 'md')
+        self.assertEqual(sorted(api('/status')['sources']), ['README.md', 'sub/more.md'])   # not node_modules, not the .txt
+        time.sleep(1.5)   # a build would have started by now
+        state = api('/status')
+        self.assertEqual((state['running'], state['ok'], state['finished'], state['mtime']), (False, True, 0, 0))
+        self.assertEqual(sorted(p.name for p in notes.iterdir()), before)   # nothing was built beside the file
+        self.assertTrue(api('/src?f=README.md')['text'].startswith('# Notes'))
+        with urlopen(info['url'] + '/file?f=dot.png', timeout=5) as picture:   # the preview's pictures, and nothing else
+            self.assertEqual(picture.headers['Content-Type'], 'image/png')
+            self.assertEqual(picture.headers['Content-Security-Policy'], 'sandbox')
+        for path in ('/src?f=plain.txt', '/file?f=plain.txt', '/file?f=README.md', '/file?f=../cache/x.png', '/file?f=missing.png'):
+            with self.assertRaises(HTTPError, msg=path) as refused:
+                urlopen(info['url'] + path, timeout=5)
+            self.assertEqual(refused.exception.code, 404, path)
+        saved = Request(info['url'] + '/src?f=README.md', data=b'# Notes\n\nSaved from the page.\n', method='POST')
+        with urlopen(saved, timeout=5) as response:
+            self.assertIn('mtime', json.load(response))
+        self.assertEqual((notes / 'README.md').read_text(), '# Notes\n\nSaved from the page.\n')
+        with (notes / 'sub/more.md').open('a') as source:
+            source.write('\nAdded by the agent.\n')
+        cli('mark', notes / 'sub/more.md')
+        self.assertEqual(api('/src?f=sub/more.md')['by'], 'agent')
+        api('/state', {'file': 'README.md', 'pdfSelection': {'text': 'picked in the preview', 'src': {'file': 'README.md', 'line': 3, 'toLine': 3}}})
+        selection = cli('selection', '--cwd', folder, '--main', notes / 'README.md')
+        self.assertIn('Markdown editor', selection)
+        self.assertIn('Selected in the rendered preview (notes/README.md:3)', selection)
+        self.assertIn('picked in the preview', selection)
+        self.assertNotIn('PDF', selection)
+        self.assertNotIn('.tex', selection)
+        # with no paper to find in the folder, `stop` finds the Markdown file's editor
+        stopped = json.loads(cli('stop', '--project', notes))['stopped']
+        self.assertEqual([(e['port'], e['main']) for e in stopped], [(info['port'], 'README.md')])
 
     def test_google_doc_selection_ships(self):
         """The skill runs google-docs/selection.js in the doc's page; it must ship, and leave the clipboard alone."""

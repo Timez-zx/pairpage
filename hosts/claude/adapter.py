@@ -45,7 +45,7 @@ def setup(args):
     project = os.path.realpath(args.project or os.getcwd())
     main_abs = resolve_main(args.main, project)
     paper, main = os.path.dirname(main_abs), os.path.basename(main_abs)
-    missing = missing_tools()
+    missing = missing_tools(main_abs)
 
     # already running for this paper (from an earlier session)? An editor from older pairpage (or texvibe) code is stopped,
     # keeping its port, so the preview tool starts the new code there and the open page reloads into it.

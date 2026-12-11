@@ -8,7 +8,8 @@
   toggleChanges(store.get("showchg", true));
   setShare(shareOn);
   const m = await (await api("/main")).json();
-  mainFile = m.main; $("#title").innerHTML = `${esc(m.name)}<small>${esc(m.main)}</small>`; document.title = m.name + " — paper";
+  mainFile = m.main; $("#title").innerHTML = `${esc(m.name)}<small>${esc(m.main)}</small>`; document.title = m.name + (m.kind === "md" ? " — Markdown" : " — paper");
+  if (m.kind === "md") await mdStart();   // a Markdown file: its rendered preview takes the PDF's place (markdown.js)
   const st = await (await api("/status")).json();
   sources = st.sources; treeKeys = Object.keys(sources).sort().join("|");
   await Promise.all(Object.keys(sources).map(load));   // sources are small: load them all so switching is instant

@@ -66,6 +66,7 @@ const CITE_RE = /\\(?:[a-zA-Z]*cite[a-zA-Z]*|nocite)\*?(?:\[[^\]]*\]){0,2}\{([^}
 const REF_RE = /\\(?:ref|eqref|autoref|cref|Cref|pageref|nameref|vref)\{([^}]*)$/;
 const ENV_RE = /\\(begin|end)\{([^}]*)$/;
 function texHint(cm) {
+  if (MD.on) return null;   // these complete LaTeX
   const cur = cm.getCursor(), line = cm.getLine(cur.line), before = line.slice(0, cur.ch);
   const restLen = (line.slice(cur.ch).match(/^[\w:.\-/*]*/) || [""])[0].length, to = { line: cur.line, ch: cur.ch + restLen };
   const row = (k, d) => (el) => { el.innerHTML = `<span class="hk">${esc(k)}</span>${d ? `<span class="hd">${esc(d)}</span>` : ""}`; };
@@ -112,7 +113,7 @@ function texHint(cm) {
 }
 const HINT_OPTS = { hint: texHint, completeSingle: false, closeCharacters: /[\s()\[\]{};>]/ };
 ed.on("inputRead", (cm, ch) => {
-  if (ch.origin !== "+input") return;
+  if (ch.origin !== "+input" || MD.on) return;
   setTimeout(() => {   // after show-hint has handled the same input (it may have just closed its list)
     if (cm.state.completionActive) return;
     const cur = cm.getCursor(), before = cm.getLine(cur.line).slice(0, cur.ch);
@@ -126,6 +127,8 @@ const SKIP_ARGS = /^\\(?:[a-zA-Z]*cite[a-zA-Z]*|nocite|ref|eqref|autoref|cref|Cr
 const spellOverlay = {
   token(stream) {
     if (SP.math.has(stream.lineOracle && stream.lineOracle.line)) { stream.skipToEnd(); return null; }
+    // Markdown: links, inline code, link targets and HTML tags are not prose
+    if (MD.on && stream.match(/^(?:https?:\/\/|www\.)[^\s)>\]]+|^`[^`]*`|^\]\([^)]*\)|^<[^>\s][^>]*>/)) return null;
     if (stream.match(/^\\[a-zA-Z@]+\*?/)) {
       if (SKIP_ARGS.test(stream.current())) {   // skip the [..] and {..} arguments that follow (labels, keys, paths, specs)
         for (;;) {
@@ -140,7 +143,7 @@ const spellOverlay = {
     }
     if (stream.match(/^\\./)) return null;
     const c = stream.peek();
-    if (c === "%") { stream.skipToEnd(); return null; }
+    if (c === "%" && !MD.on) { stream.skipToEnd(); return null; }
     if (c === "$") { stream.next(); stream.eat("$"); while (!stream.eol() && stream.next() !== "$"); stream.eat("$"); return null; }
     if (stream.match(/^[A-Za-zÀ-ɏ]+(?:['’][A-Za-z]+)*/)) {
       const w = stream.current().replace(/['’]s$/, "");
@@ -168,6 +171,7 @@ function startSpell() {
 }
 function refreshSpellSoon() { clearTimeout(spellRefreshT); spellRefreshT = setTimeout(refreshSpell, 200); }
 function mathLines() {   // lines inside display-math environments; the overlay skips them
+  if (MD.on) return mdSkipLines();
   const s = new Set(); let inMath = 0;
   ed.eachLine(lh => {
     const t = lh.text.replace(/(^|[^\\])%.*$/, "$1"), n = ed.getLineNumber(lh);
@@ -209,7 +213,7 @@ ed.getWrapperElement().addEventListener("contextmenu", async e => {
   if (!ed.somethingSelected()) ed.setCursor(pos);
   const sel = ed.getSelection();
   if (sel) items.push({ label: "Copy", run: () => navigator.clipboard.writeText(sel).catch(() => toast("Use ⌘C to copy")) }, "-");
-  items.push({ label: "Show in the PDF (⌘↩)", run: () => toPdf() });
+  items.push({ label: MD.on ? "Show in the preview (⌘↩)" : "Show in the PDF (⌘↩)", run: () => toPdf() });
   const link = linkAt(pos); if (link) items.push("-", { label: link.label, run: link.go });
   showMenu(e.clientX, e.clientY, items);
 });
@@ -263,6 +267,7 @@ ed.on("mousedown", (cm, e) => {
 let outline = [];
 const cleanTex = s => s.replace(/\\(label|cite[a-z]*|ref)\{[^}]*\}/g, "").replace(/\\[a-zA-Z]+\*?/g, "").replace(/[{}~]/g, " ").replace(/\s+/g, " ").trim();
 function buildOutline() {
+  if (MD.on) return mdOutline();   // the headings of the open Markdown file
   const out = [], seen = new Set();
   const walk = p => {
     if (seen.has(p) || !files.has(p)) return; seen.add(p);
@@ -286,17 +291,17 @@ function renderOutline() {
   const v = $("#v-outline"); if (!v || v.hidden) return;
   if (!outline.length) outline = buildOutline();
   let secNo = [0, 0, 0, 0, 0], figNo = 0, tabNo = 0;
-  v.innerHTML = `<div class="vh">OUTLINE<span class="act"><button class="btn small" id="olfig" title="Show or hide figures and tables">${store.get("olfig", true) ? "Hide figures" : "Show figures"}</button></span></div>` +
+  v.innerHTML = `<div class="vh">OUTLINE${MD.on ? "" : `<span class="act"><button class="btn small" id="olfig" title="Show or hide figures and tables">${store.get("olfig", true) ? "Hide figures" : "Show figures"}</button></span>`}</div>` +
     (outline.length ? outline.map((o, i) => {
       if (o.kind === "sec") {
         let num = "";
         if (!o.star && o.level >= 1 && o.level <= 3) { secNo[o.level]++; for (let k = o.level + 1; k < 5; k++) secNo[k] = 0; num = secNo.slice(1, o.level + 1).join(".") + " "; }
-        return `<div class="row ol" data-i="${i}" style="--d:${Math.max(0, o.level - 1)}" title="${esc(o.file)}:${o.line}"><span>${esc(num)}${esc(cleanTex(o.title))}</span></div>`;
+        return `<div class="row ol" data-i="${i}" style="--d:${Math.max(0, o.level - 1)}" title="${esc(o.file)}:${o.line}"><span>${esc(num)}${esc(o.plain ? o.title : cleanTex(o.title))}</span></div>`;
       }
       if (!store.get("olfig", true)) return "";
       const n = o.kind === "fig" ? ++figNo : ++tabNo;
       return `<div class="row ol ol-cap" data-i="${i}" style="--d:${Math.max(0, (outline.slice(0, i).reverse().find(x => x.kind === "sec") || { level: 1 }).level)}" title="${esc(o.title)}">${icon(o.kind === "fig" ? "fig" : "table")}<span>${o.kind === "fig" ? "Fig." : "Table"} ${n}: ${esc(o.title)}</span></div>`;
-    }).join("") : `<div class="empty">No \\section commands yet.</div>`);
+    }).join("") : `<div class="empty">${MD.on ? "No headings yet." : "No \\section commands yet."}</div>`);
   markOutline();
 }
 function markOutline() {
@@ -311,5 +316,6 @@ $("#v-outline").addEventListener("click", async e => {
   const r = e.target.closest(".row.ol"); if (!r) return;
   const o = outline[+r.dataset.i];
   await openFile(o.file, o.line);
+  if (MD.on) return mdShowLine(o.line, true);
   if (!isDirty(files.get(o.file))) { const b = (await syncBoxes(o.file, o.line))[0]; if (b) scrollToPdf(b.Page, b.v - b.H - 20); }
 });

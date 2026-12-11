@@ -2,7 +2,7 @@
 what the user decided, the last build, and the current selection."""
 import json, os, shlex, urllib.parse, urllib.request
 
-from common import LIBRARY_MAIN
+from common import LIBRARY_MAIN, kind
 from paper import editors_for
 
 CLI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pairpage.py")
@@ -62,15 +62,17 @@ def context(cwd, consume=False, editors=None, edit_tool=None, consumer=None):
         fp = lambda f: os.path.normpath(os.path.join(rp, f)) if f else f
         span = lambda f, a, b: f"{fp(f)}:{a}" + (f"-{b}" if b and b != a else "")
         reading = rd and (rd.get("front") or not editing)   # the reader is the tab the user used last
+        markdown = kind(e["main"]) == "md"   # a Markdown file with its rendered preview: no PDF, no build
         lines = []
         if editing:
             if edit_tool:
-                guidance = (f"Edit the .tex files with your {edit_tool} tool, one sentence per line. "
+                guidance = (f"Edit the {'.md' if markdown else '.tex'} files with your {edit_tool} tool, {'and keep each edit small' if markdown else 'one sentence per line'}. "
                             "The editor shows those edits as suggestions to accept or reject.")
             else:
                 guidance = (f"After editing a source file, run python3 {shlex.quote(CLI)} "
                             "mark FILE with its absolute path so the user can review the change.")
-            lines.append(f"The user has the paper editor open on {fp(e['main'])}. " + guidance)
+            lines.append((f"The user has the Markdown editor open on {fp(e['main'])}, with its rendered preview beside the source. " if markdown
+                          else f"The user has the paper editor open on {fp(e['main'])}. ") + guidance)
             lines += reviewed(s.get("reviews") or [], fp)
             pend = [p for p in s.get("pending") or [] if p.get("lines")]
             if pend:
@@ -101,7 +103,9 @@ def context(cwd, consume=False, editors=None, edit_tool=None, consumer=None):
             pdf = s.get("pdf") or {}
             src = pdf.get("src")
             at = f", {span(src['file'], src['line'], src.get('toLine'))}" if src else ""
-            if pdf.get("text"):
+            if pdf.get("text") and markdown:
+                parts.append(f"Selected in the rendered preview ({at[2:] or fp(s.get('file'))}):\n\"{pdf['text'][:2000]}\"")
+            elif pdf.get("text"):
                 parts.append(f"Selected on the PDF (page {pdf['page']}{at}):\n\"{pdf['text'][:2000]}\"")
             elif pdf.get("box"):
                 parts.append(f"Boxed area on the PDF (page {pdf['page']}, box {pdf['box']} in PDF points from the top left{at}).")

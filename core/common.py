@@ -8,6 +8,13 @@ FIRST_PORT = 5190
 LIBRARY = os.path.join(os.path.dirname(REG_DIR), "library")
 LIBRARY_MAIN = "-"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the pairpage checkout or installed plugin
+SKIP_DIRS = {"node_modules", "build", "out", "dist", "__pycache__", "venv"}   # folders no document is looked for in
+MARKDOWN = (".md", ".markdown")
+
+
+def kind(main):
+    """What a main file is: "md" for Markdown (a rendered preview, nothing to build), else "tex"."""
+    return "md" if os.path.splitext(main)[1].lower() in MARKDOWN else "tex"
 
 
 def code_id():

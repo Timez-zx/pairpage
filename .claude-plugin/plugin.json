@@ -1,7 +1,7 @@
 {
   "name": "pairpage",
-  "version": "0.3.7",
-  "description": "Get on the same page with your agent: it sees what you select, and you accept or reject each edit. For LaTeX papers with a live PDF, and PDFs to read and annotate.",
+  "version": "0.3.8",
+  "description": "Get on the same page with your agent: it sees what you select, and you accept or reject each edit. For LaTeX papers with a live PDF, Markdown files with a live preview, and PDFs to read and annotate.",
   "author": {
     "name": "Timez-zx"
   },
@@ -12,6 +12,7 @@
     "pairing",
     "review",
     "latex",
+    "markdown",
     "pdf",
     "editor",
     "paper",

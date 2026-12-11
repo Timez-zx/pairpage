@@ -12,7 +12,7 @@ An agent built into an IDE shares your editor. Agent apps such as Codex, Claude 
 - **Review every edit.** Each change the agent makes is a suggestion: accept it or reject it.
 - **Read together.** Open a PDF, ask about what you select, and let the agent mark the passages worth reading.
 
-Today it opens LaTeX projects, with the source beside a live PDF, and PDFs to read. The goal is any local file. Everything runs on your computer.
+Today it opens LaTeX projects, with the source beside a live PDF, Markdown files, with the source beside a live preview, and PDFs to read. The goal is any local file. Everything runs on your computer.
 
 ## Install
 
@@ -52,6 +52,7 @@ To try it, open `example/main.tex`.
 Ask the agent in your chat:
 
 - **A LaTeX paper:** “Use pairpage to open paper.tex”. Select a passage on the page, then ask about it or ask for a rewrite.
+- **A Markdown file:** “Use pairpage to open notes.md”. The preview follows what you type; select in it and ask, as in a paper. No TeX needed.
 - **A PDF:** “Use pairpage to read https://arxiv.org/abs/1706.03762” (or a file such as ~/Downloads/attention.pdf). It opens in a reader beside the chat, with no paper needed; select text and ask, or “mark the passages about training cost”.
 - **A Google Doc** (Claude Desktop with the Google Docs connector): “Use pairpage to open https://docs.google.com/document/d/…”. It opens beside the chat; select text there and say what to change. Nothing to install. Edits arrive as suggestions; **Tools → Review suggested edits → Accept all** takes them all.
 - **An Overleaf project:** “Use pairpage to open https://www.overleaf.com/project/…”. Select in the source or the PDF and say what to change. Edits arrive as comments with **Accept** and **Reject** buttons; works on the free plan.

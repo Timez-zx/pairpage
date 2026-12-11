@@ -222,7 +222,8 @@ viewer.addEventListener("mouseleave", () => { overViewer = false; hideLoupe(); }
 addEventListener("keydown", e => {
   const typing = e.target.closest && (e.target.closest(".CodeMirror") || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName));
   if (typing) return;
-  if (!(overViewer || document.activeElement === viewer)) return;
+  if (!(overViewer || document.activeElement === viewer || document.activeElement === mdview)) return;
+  if (MD.on && !/^(\[|\]|h|H|Escape|Enter|Backspace)$/.test(e.key)) return;   // the Markdown preview has no zoom, pan or magnifier
   const mod = e.metaKey || e.ctrlKey, at = lastMouse ? [lastMouse.clientX, lastMouse.clientY] : [];
   if (e.key === "+" || e.key === "=") { e.preventDefault(); stepZoom(1, ...at); }
   else if (e.key === "-" || e.key === "_") { e.preventDefault(); stepZoom(-1, ...at); }
@@ -389,7 +390,7 @@ function copySel() {   // through a copy event, which needs no clipboard permiss
   copyText = t; const ok = document.execCommand("copy"); copyText = null;
   toast(ok ? "Copied" : "Could not copy");
 }
-const selShare = () => !SEL ? null : Object.assign(SEL.rect ? { page: SEL.page, box: SEL.rect.map(Math.round), src: SEL.src || null }
+const selShare = () => MD.on ? MD.sel : !SEL ? null : Object.assign(SEL.rect ? { page: SEL.page, box: SEL.rect.map(Math.round), src: SEL.src || null }
   : { page: PV.words[Math.min(SEL.a, SEL.b)].page, text: selText().slice(0, 3000), src: SEL.src || null }, readingShown() ? { doc: RD.name } : {});
 document.addEventListener("copy", e => {   // Edit > Copy copies the PDF selection unless a text field has focus
   const t = e.target;
@@ -490,6 +491,7 @@ viewer.addEventListener("dblclick", async e => {
   openSource(await sourceAt(a.n, a.x, a.y, wordAt(a.n, a.x, a.y)));
 });
 async function toPdf() {
+  if (MD.on) return mdShowLine(ed.getCursor().line + 1, true);   // a Markdown file: its line in the preview
   if (PV.shown) return toast(readingShown() ? `The PDF pane shows “${RD.name}”: close it (×) to find this line in the paper`
     : "The PDF shows History's changes: close them (×) to find this line in the paper");
   if (isDirty(files.get(active))) { await save(); toast("Saved — the PDF updates in a moment"); }

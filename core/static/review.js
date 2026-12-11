@@ -275,7 +275,7 @@ function afterHunksChanged(light) {
 
 function renderReview() {
   const v = $("#v-review"); if (!v || v.hidden) return;
-  if (!H.list.length) { v.innerHTML = `<div class="vh">SUGGESTED EDITS</div><div class="empty">Nothing to review. When your assistant edits a file, each change shows up here, tinted in the source and highlighted on the PDF.</div>`; return; }
+  if (!H.list.length) { v.innerHTML = `<div class="vh">SUGGESTED EDITS</div><div class="empty">Nothing to review. When your assistant edits a file, each change shows up here, tinted in the source and ${MD.on ? "marked in the preview" : "highlighted on the PDF"}.</div>`; return; }
   let html = `<div class="vh">SUGGESTED EDITS<span class="act"><button class="btn small" data-all="revert">Reject all</button><button class="btn small primary" data-all="accept">Accept all</button></span></div>`;
   for (const p of [...new Set(H.list.map(h => h.path))]) {
     html += `<div class="row ol-cap" style="--d:0">${icon(fileIcon(p))}<span>${esc(p)}</span></div>`;
@@ -343,6 +343,7 @@ function setPdfBase(srcMtime) {
 }
 let pdfChgRun = 0;
 async function computePdfChanges() {
+  if (MD.on) return mdChanges();   // a Markdown file: the edits are marked on its preview
   const run = ++pdfChgRun;
   if (!H.list.length || !PV.words || PV.shown) { H.marks = []; renderChangeMarks(); return; }   // not on History's diff PDF
   if (Math.max(...H.list.map(h => h.mtime || 0)) > (PV.wordsMtime || 0) + 1e-6) return;   // the PDF has not caught up yet
@@ -391,6 +392,7 @@ function mergeMarks(ms) {   // join neighbouring inserted words on one line into
   return out;
 }
 function showChangeOnPdf(h, noScroll) {
+  if (MD.on) return mdShowChange(h, noScroll);
   const ms = H.marks.filter(m => m.h === h); if (!ms.length) return;
   const m = ms[0], p = PV.pages[m.page - 1]; if (!p) return;
   const s = PV.scale;
@@ -422,11 +424,11 @@ function openCard(h) {
   H.card.h = h;
   placeCard();
 }
-function closeCard() { if (H.card) { H.card.el.remove(); H.card = null; } }
+function closeCard() { if (H.card) { H.card.el.remove(); H.card = null; if (MD.on) mdMarks(); } }
 // the card shows the passage as readable text: the old version and the new one, each with the words that differ marked
 const cardBody = h => compareBlocks(h.kind === "add" ? "" : h.old.join("\n"), h.kind === "del" ? "" : hunkLines(h).join("\n"));
 function compareBlocks(old, now, raw) {   // also used by the History view's cards; raw: show the LaTeX source
-  const cmp = raw ? rawCompare : proseCompare, r = raw ? " raw" : "";
+  const cmp = raw || MD.on ? rawCompare : proseCompare, r = raw ? " raw" : MD.on ? " src" : "";   // Markdown reads well as it is written
   const block = (cls, label, html) => `<div class="blk ${cls}${r}"><div class="lab">${label}</div><div class="txt">${html || "<em>(empty)</em>"}</div></div>`;
   if (!old) return block("after", "Added", cmp("", now)[1]);
   if (!now) return block("before", "Removed", cmp(old, "")[0]);
@@ -438,20 +440,22 @@ function rawCompare(old, now) {   // the source of each side, with the tokens th
   for (const op of diffOps(A, B, 3000)) { if (op[0] === "-") ca[op[1]] = true; else if (op[0] === "+") cb[op[1]] = true; }
   return [proseHTML(A.map(t => ({ t, s: "" })), ca, "del"), proseHTML(B.map(t => ({ t, s: "" })), cb, "ins")];
 }
-function placeCard() {   // (re)draw the card under its change; called whenever the marks or the zoom change
-  const c = H.card; if (!c) return;
-  const h = c.h, r = hunkRange(h);
-  if (!H.list.includes(h) || !r) return closeCard();
-  const ms = H.marks.filter(m => m.h === h);
-  if (!ms.length || !PV.pages[ms[0].page - 1]) { c.el.remove(); return; }   // the PDF has not caught up yet
-  const pg = ms[0].page, on = ms.filter(m => m.page === pg), p = PV.pages[pg - 1], s = PV.scale;
-  c.el.innerHTML = `<div class="sh"><b>Assistant</b><span class="grow">${esc(base(h.path))}:${r[0] + 1} · ${timeAgo(h.time)}</span>
+const cardHTML = (h, r) => `<div class="sh"><b>Assistant</b><span class="grow">${esc(base(h.path))}:${r[0] + 1} · ${timeAgo(h.time)}</span>
     ${H.list.length > 1 ? `<span class="pos">${H.list.indexOf(h) + 1}/${H.list.length}</span><button class="ib" data-a="prev" title="Previous edit ([)">${icon("up")}</button><button class="ib" data-a="next" title="Next edit (])">${icon("down")}</button>` : ""}
     <button class="ib" data-a="close" title="Close (Esc)">${icon("x")}</button></div>
     <div class="cmp">${cardBody(h)}</div>
     <div class="sf"><a data-a="src">Show in source</a><span class="grow"></span>
     <button class="btn small" data-a="revert" title="Put the old text back (⇧⌥⌫)">${icon("undo")} Reject</button>
     <button class="btn small primary" data-a="accept" title="Keep the suggested edit (⌥↩)">${icon("check")} Accept</button></div>`;
+function placeCard() {   // (re)draw the card under its change; called whenever the marks or the zoom change
+  const c = H.card; if (!c) return;
+  const h = c.h, r = hunkRange(h);
+  if (!H.list.includes(h) || !r) return closeCard();
+  if (MD.on) return mdPlaceCard(c, h, r);   // under the change in the Markdown preview
+  const ms = H.marks.filter(m => m.h === h);
+  if (!ms.length || !PV.pages[ms[0].page - 1]) { c.el.remove(); return; }   // the PDF has not caught up yet
+  const pg = ms[0].page, on = ms.filter(m => m.page === pg), p = PV.pages[pg - 1], s = PV.scale;
+  c.el.innerHTML = cardHTML(h, r);
   if (c.el.parentNode !== p.box) p.box.appendChild(c.el);
   c.el.style.width = CARD_W + "px";   // before measuring its height
   const x0 = Math.min(...on.map(m => m.x0)), y0 = Math.min(...on.map(m => m.y0)), y1 = Math.max(...on.map(m => m.y1));
