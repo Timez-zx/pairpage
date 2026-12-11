@@ -22,7 +22,9 @@ import argparse, json, os, re, shlex, shutil, subprocess, sys, time, urllib.pars
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import agents
-import codex_log
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "hosts", "codex"))
+import session_log as codex_log
 import launcher
 from common import free_port, port_free, running_editors, tex_env
 

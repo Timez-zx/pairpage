@@ -13,7 +13,8 @@ from urllib.request import urlopen
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'app'))
+sys.path.insert(0, str(ROOT / 'core'))
+sys.path.insert(0, str(ROOT / 'hosts' / 'codex'))
 from agents import edited_files
 
 
@@ -28,7 +29,7 @@ class PluginTest(unittest.TestCase):
 
     def test_codex_session_log(self):
         # A shell-run `apply_patch` fires no hook; the editor finds the write in the chat's session log instead.
-        import codex_log
+        import session_log as codex_log
         with tempfile.TemporaryDirectory() as home:
             day = Path(home, 'sessions', '2026', '12', '10')
             day.mkdir(parents=True)
@@ -73,7 +74,7 @@ class PluginTest(unittest.TestCase):
             env = dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'), CODEX_THREAD_ID='same-id',
                        PLUGIN_ROOT=str(plugin), CLAUDE_PLUGIN_ROOT=str(plugin))
             def cli(*args):
-                return subprocess.check_output([sys.executable, plugin / 'app/texvibe.py', *args],
+                return subprocess.check_output([sys.executable, plugin / 'core/texvibe.py', *args],
                                                env=env, cwd=folder, text=True, timeout=30)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 codex = pool.submit(cli, 'open', '--agent', 'codex', main)
@@ -94,7 +95,7 @@ class PluginTest(unittest.TestCase):
                 with urlopen(info['url'] + path, data=data, timeout=5) as response:
                     return json.load(response)
             def hook(host, event, **fields):
-                config = plugin / ('hooks/hooks.json' if host == 'claude' else 'codex/hooks.json')
+                config = plugin / 'hosts' / host / 'hooks.json'
                 handler = json.loads(config.read_text())['hooks'][event][0]
                 if 'matcher' in handler:
                     self.assertRegex(fields['tool_name'], handler['matcher'])

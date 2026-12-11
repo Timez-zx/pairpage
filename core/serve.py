@@ -12,7 +12,9 @@ usage: python3 serve.py <paper_dir> <main.tex> [port] [--review-all]   # port: $
 """
 import atexit, collections, hashlib, http.server, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.parse
 from common import REG_DIR, free_port, tex_env, write_json
-import codex_log
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "hosts", "codex"))
+import session_log as codex_log
 
 REVIEW_ALL = "--review-all" in sys.argv
 ARGS = [a for a in sys.argv[1:] if a != "--review-all"]

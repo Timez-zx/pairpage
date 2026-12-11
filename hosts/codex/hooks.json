@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${PLUGIN_ROOT}/app/texvibe.py\" hook --agent codex",
+            "command": "python3 \"${PLUGIN_ROOT}/core/texvibe.py\" hook --agent codex",
             "timeout": 5
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${PLUGIN_ROOT}/app/texvibe.py\" mark --hook --agent codex",
+            "command": "python3 \"${PLUGIN_ROOT}/core/texvibe.py\" mark --hook --agent codex",
             "timeout": 5
           }
         ]

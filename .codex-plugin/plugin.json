@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "description": "Read and annotate local PDFs, edit LaTeX with a live preview, and review suggested changes.",
   "skills": "./skills/",
-  "hooks": "./codex/hooks.json",
+  "hooks": "./hosts/codex/hooks.json",
   "interface": {
     "displayName": "texvibe",
     "shortDescription": "Select a passage in a live PDF and revise it in Codex."

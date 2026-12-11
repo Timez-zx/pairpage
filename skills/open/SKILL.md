@@ -5,7 +5,7 @@ description: Open texvibe to edit a local LaTeX paper with a live PDF, review ed
 
 # Open texvibe
 
-Resolve this skill directory to its physical path (follow symlinks), then locate `../../app/texvibe.py` relative to that directory. Run in the user's project, or pass the absolute main TeX path. A missing main argument triggers discovery; exit code 3 lists candidate documents.
+Resolve this skill directory to its physical path (follow symlinks), then locate `../../core/texvibe.py` relative to that directory. Run in the user's project, or pass the absolute main TeX path. A missing main argument triggers discovery; exit code 3 lists candidate documents.
 
 ## Start or reuse the editor
 

@@ -58,11 +58,11 @@ To try it, open `example/main.tex`.
 
 ## How it works
 
-- **`app/serve.py`** serves the page and rebuilds with latexmk whenever a file changes. It also answers SyncTeX lookups and registers itself in `~/.cache/texvibe/servers/`.
-- **Host integration** lives in `.codex-plugin/` and `codex/hooks.json` for Codex, and `.claude-plugin/` and `hooks/hooks.json` for Claude Code. Both run `app/texvibe.py` and load `skills/open/`.
-- **Suggestions** use one marking command. `app/agents.py` extracts successful file writes from Codex patch results and file paths from Claude edit events. The editor checks the resulting file version before presenting the edit.
+- **`core/serve.py`** serves the page and rebuilds with latexmk whenever a file changes. It also answers SyncTeX lookups and registers itself in `~/.cache/texvibe/servers/`.
+- **Host integration** lives in `.codex-plugin/` and `hosts/codex/hooks.json` for Codex, and `.claude-plugin/` and `hosts/claude/hooks.json` for Claude Code. Both run `core/texvibe.py` and load `skills/open/`.
+- **Suggestions** use one marking command. `core/agents.py` extracts successful file writes from Codex patch results and file paths from Claude edit events. The editor checks the resulting file version before presenting the edit.
 - **Chat context** includes selections, build errors and review decisions. Each client binds a chat to its last explicitly opened paper, including papers outside the working directory. Unbound legacy sessions use project-directory discovery. Each chat receives its own review updates.
-- **History:** read-only `git log`, `git reflog` and `git show` in the paper folder; the section names come from git's TeX hunk headers (`app/tex.gitattributes`). Each change is placed in the current text by diffing the commit's version against it; a change whose lines were rewritten later says so. The typeset changes come from `latexdiff --flatten` run on the two versions in a temporary folder, built with latexmk and kept per range, so a range opens instantly the second time.
+- **History:** read-only `git log`, `git reflog` and `git show` in the paper folder; the section names come from git's TeX hunk headers (`core/tex.gitattributes`). Each change is placed in the current text by diffing the commit's version against it; a change whose lines were rewritten later says so. The typeset changes come from `latexdiff --flatten` run on the two versions in a temporary folder, built with latexmk and kept per range, so a range opens instantly the second time.
 - **Reading:** `texvibe.py read PAPER.pdf` copies a PDF in and prints its reader's URL, `/read/<id>`. The reader saves the PDF's text, page by page, for the assistant to read, and tells the server what is selected; the prompt hook passes that on, and says which tab, the paper or the reader, the user used last. `texvibe.py note` adds a note; the reader finds the quoted words in the PDF's text and highlights them.
 - **macOS:** when the paper is in a folder macOS keeps apps out of, such as ~/Documents, Claude starts the editor from its shell instead of through the app.
 - **Files it writes in your project:**
@@ -77,11 +77,11 @@ To try it, open `example/main.tex`.
 Any agent that can run a command can use the core:
 
 ```bash
-python3 app/texvibe.py serve [main.tex]    # run the editor in this terminal
-python3 app/texvibe.py mark FILE           # after the agent edits FILE: show the change as a suggestion
-python3 app/texvibe.py selection           # print what is selected, with file:line
-python3 app/texvibe.py read PAPER.pdf      # open another PDF to read with the user; prints its reader's URL
-python3 app/texvibe.py note --page N --quote "words" --note "why"   # highlight a passage of it, with a note
+python3 core/texvibe.py serve [main.tex]    # run the editor in this terminal
+python3 core/texvibe.py mark FILE           # after the agent edits FILE: show the change as a suggestion
+python3 core/texvibe.py selection           # print what is selected, with file:line
+python3 core/texvibe.py read PAPER.pdf      # open another PDF to read with the user; prints its reader's URL
+python3 core/texvibe.py note --page N --quote "words" --note "why"   # highlight a passage of it, with a note
 ```
 
 Without `mark`, a change on disk loads without review. For an agent that can't run a command after each edit, start the editor with `serve --review-all`; then every change on disk becomes a suggestion.

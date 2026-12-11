@@ -15,5 +15,6 @@
     "editor",
     "review"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "hooks": "./hosts/claude/hooks.json"
 }
