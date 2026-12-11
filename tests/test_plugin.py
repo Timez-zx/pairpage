@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import importlib.util
 import shutil
 import signal
 import subprocess
@@ -343,20 +342,16 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(cli('stop', '--all')['stopped'], [])
 
 
-    def test_google_doc_setup_messages(self):
-        """gdoc finds the doc in any link, and turns Google's errors into a step the user can act on."""
-        spec = importlib.util.spec_from_file_location('gdoc_setup', ROOT / 'google-docs/setup.py')
-        setup = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(setup)
-        doc = '1HonN8bxyvPn85S_LPX076lqI4OEKRg7uREiUndXplQA'
-        for link in (f'https://docs.google.com/document/d/{doc}/edit?tab=t.0', doc, f'docs.google.com/document/d/{doc}'):
-            self.assertEqual(setup.doc_id(link), doc)
-        self.assertIsNone(setup.doc_id('https://example.com/x'))
-        for text, step in [('User has not enabled the Apps Script API. Enable it by visiting '
-                            'https://script.google.com/home/usersettings then retry.', 'api'),
-                           ('No credentials found.', 'login'), ('The caller does not have permission', 'access'),
-                           ('Request contains an invalid argument.', 'access'), ('socket hang up', None)]:
-            self.assertEqual((setup.trouble(text) or (None,))[0], step)
+    def test_google_doc_selection_ships(self):
+        """The skill runs google-docs/selection.js in the doc's page; it must ship, and leave the clipboard alone."""
+        skill = (ROOT / 'skills/open/SKILL.md').read_text()
+        self.assertIn('../../google-docs/selection.js', skill)
+        script = (ROOT / 'google-docs/selection.js').read_text()
+        self.assertIn('new W.DataTransfer()', script)   # its own clipboard object, not the user's
+        self.assertNotIn('navigator.clipboard', script)
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import package_plugin
+        self.assertIn('google-docs/selection.js', package_plugin.SOURCES)
 
 
 if __name__ == '__main__':

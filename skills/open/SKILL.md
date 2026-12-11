@@ -28,13 +28,12 @@ For a requested rewrite, change the mapped source with `apply_patch` in Codex or
 
 ## Work on a Google Doc
 
-When the user gives a Google Doc link ("open this doc", "work on this doc"), set it up for them; ask them only for what a program can't do.
+When the user gives a Google Doc link ("open this doc", "work on this doc"), there is nothing to install. You need a browser pane beside the chat that can run JavaScript in its page (in Claude Desktop, the Browser pane) and tools that read and update a Google Doc (a Google Docs connector). Without the connector, tell the user to connect Google Docs to this app (Settings, Connectors), and stop there.
 
-1. You need tools that read and update a Google Doc (a Google Docs connector). If you have none, tell the user to connect Google Docs to this app (Settings, Connectors), and stop there.
-2. Read the doc. If its `namedRanges` has `pairpage-selection`, the sidebar already works: go on to step 5.
-3. Run `python3 "<executable>" gdoc "DOC_LINK"`. It installs what it needs and prints JSON. If `ok` is false, tell the user its `user` text in your own short words, one step at a time. When it has a `run` command, say what will happen (for `--login`, a Google sign-in page opens and the command waits until they click Allow), then run it yourself. Otherwise wait for them to say it's done, and run `gdoc` again. Repeat until `ok` is true. Report `did` briefly.
-4. When `ok` is true, tell them its `user` text: reload the doc, open **pairpage → Open sidebar**, and the first time authorize it. Then ask them to select some text, read the doc again, and confirm you see the selection. If `pairpage-selection` doesn't appear, the sidebar isn't open or wasn't authorized: say which step to redo.
-5. The sidebar marks the user's selection as the named range `pairpage-selection`. Take its `startIndex`/`endIndex` from `namedRanges` and treat that text as the selection. Make requested changes as suggestions: send the edit with `writeControl.writeMode` set to `SUGGEST`, change only the words that change, and read the doc again to check they show as suggestions. The user accepts them in the doc, one by one or all at once with **Tools → Review suggested edits → Accept all**.
+1. Open the doc in your browser pane and show the pane, never the system browser. Read the doc with the connector. If the read has no `revisionId`, the user can only view it: say so, and offer a copy they own.
+2. When the user means their selection ("this", "what I selected"), run the contents of `../../google-docs/selection.js` (next to `core/`) in the doc's page with the pane's JavaScript tool. It returns the selected `text` without touching the clipboard. Empty `text` means nothing is selected: ask them to select it in the pane. Run it again for each request; the selection changes.
+3. Read the doc again and find that text in its body (paragraphs end in `\n`; a selection across paragraphs may carry one extra at the end). If it occurs more than once, take a screenshot of the pane, where the selection is highlighted, to tell which; ask if still unsure.
+4. Make requested changes as suggestions: send the edit with `writeControl.writeMode` set to `SUGGEST` and `requiredRevisionId` from that read, change only the words that change, and read the doc again to check they show as suggestions. The user accepts them in the doc, one by one or all at once with **Tools → Review suggested edits → Accept all**.
 
 ## Read and annotate a PDF
 
