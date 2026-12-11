@@ -13,14 +13,15 @@
   pairpage.py mark --hook --agent AGENT          the same, as an edit hook (the agent's event on stdin)
   pairpage.py selection [--cwd DIR] [--main MAIN.tex]  read the current editor or PDF reader selection
   pairpage.py hook --agent AGENT                 prompt hook: the same, as context for the agent (event on stdin)
-  pairpage.py read PAPER.pdf                     copy another PDF (a downloaded paper) in to read with the user; prints its reader's URL
+  pairpage.py read PDF_OR_URL [--agent AGENT]    copy a PDF (a file or a link) in to read with the user; prints its reader's URL.
+                                                It joins the paper open here; with none, the reading library, attached to this chat
   pairpage.py note --page N --quote "words" --note "why"
                                                 mark a passage of that PDF with a note: the editor highlights the quoted words
 
 AGENT is an adapter in hosts/ (see core/hostapi.py), or "text" for plain output; adapters may add commands.
 Exit code 3: several main files, pass one; 2: other errors.
 """
-import argparse, json, os, sys, time, urllib.parse, urllib.request
+import argparse, json, os, re, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -29,7 +30,8 @@ import hostapi
 import launcher
 from common import RENAMED_REG_DIR, free_port, running_editors, stop_editor
 from context import context
-from paper import SERVE, editor_for, editors_for, exclude_locally, fail, install_hint, missing_tools, post, resolve_main
+from paper import (SERVE, editor_for, editor_with, editors_for, exclude_locally, fail, find_mains, install_hint, library_main,
+                   missing_tools, post, resolve_main)
 
 
 def open_paper(args):
@@ -57,7 +59,8 @@ def stop(args):
     """Stop the editor for this paper, or every editor (--all), those from before the rename included."""
     editors = running_editors() + running_editors(RENAMED_REG_DIR)
     if not args.all:
-        main = resolve_main(args.main, os.path.realpath(args.project or os.getcwd()))
+        project = os.path.realpath(args.project or os.getcwd())
+        main = resolve_main(args.main, project) if args.main or find_mains(project) else library_main()   # no paper here: the library
         editors = [e for e in editors if os.path.join(e["paper"], e["main"]) == main]
     print(json.dumps({"stopped": [{"port": e["port"], "paper": e["paper"], "main": e["main"]}
                                   for e in editors if stop_editor(e)]}))
@@ -114,29 +117,78 @@ def call(port, path, data=None, raw=None, ctype="application/json"):
         return json.load(r)
 
 
-def read(args):
-    """Copy a PDF (a downloaded paper, say) in, to read it with the user in a reader tab of its own."""
-    e = editor_here(args.cwd, args.main)
-    compiled = os.path.splitext(os.path.join(e["paper"], e["main"]))[0] + ".pdf"
-    building_this_pdf = os.path.realpath(args.pdf) == compiled
-    deadline = time.monotonic() + 30
+def reading_editor(args, start=False):
+    """Where a PDF is read: the paper given with --main, the paper (or library) this chat has open, the one paper open
+    in this folder, or else the reading library, which `start` starts and attaches to this chat."""
+    cwd = args.cwd or os.getcwd()
+    if args.main:
+        return editor_here(cwd, args.main)
+    host = hostapi.load(args.agent) if getattr(args, "agent", None) else None
+    session = host.session(args) if host else None
+    bound = chats.bound_paper(host.name, session) if host else None
+    if bound and (e := editor_for(bound)):
+        return e
+    es = editors_for(cwd)
+    if len(es) > 1:
+        sys.exit("pairpage: several editors match this folder; pass --main PATH")
+    if es:
+        return es[0]
+    lib = library_main()
+    if start:
+        try:
+            port, _, _ = launcher.open_editor(lib)
+        except RuntimeError as exc:
+            sys.exit(f"pairpage: {exc}")
+        if host:
+            chats.bind(host.name, session, lib)
+            host.opened(port, session)
+    return editor_for(lib) or sys.exit("pairpage: no open editor for this folder, and no PDF is being read")
+
+
+def download(url):
+    """A PDF from a link, with a file name for it. An arXiv abstract page means its PDF."""
+    url = re.sub(r"^(https?://(?:www\.)?arxiv\.org)/abs/", r"\1/pdf/", url)
     try:
-        while True:
-            try:
-                with open(args.pdf, "rb") as src:
-                    data = src.read()
-            except FileNotFoundError:
-                if not building_this_pdf:
-                    raise
-                data = b""
-            if not building_this_pdf or (data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")):
-                break
-            if time.monotonic() >= deadline:
-                sys.exit("pairpage: no complete compiled PDF yet; check the editor's build log")
-            time.sleep(0.2)
-    except OSError as x:
-        sys.exit(f"pairpage: cannot read {args.pdf}: {x.strerror}")
-    r = call(e["port"], "/read/upload?name=" + urllib.parse.quote(os.path.basename(args.pdf)), raw=data, ctype="application/pdf")
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "pairpage"}), timeout=60) as r:
+            data, name = r.read(READ_MAX + 1), r.headers.get_filename() or os.path.basename(urllib.parse.urlparse(r.geturl()).path)
+    except (OSError, ValueError) as x:
+        sys.exit(f"pairpage: cannot download {url}: {getattr(x, 'reason', None) or x}")
+    if not data.startswith(b"%PDF"):
+        sys.exit(f"pairpage: {url} is not a PDF (a web page? give the PDF's own link)")
+    name = name or "paper"
+    return data, name if name.lower().endswith(".pdf") else name + ".pdf"
+
+
+READ_MAX = 200 << 20   # as the server takes
+
+
+def read(args):
+    """Copy a PDF (a downloaded paper, a link) in, to read it with the user in a reader tab of its own."""
+    e = reading_editor(args, start=True)
+    if re.match(r"https?://", args.pdf):
+        data, name = download(args.pdf)
+    else:
+        compiled = os.path.splitext(os.path.join(e["paper"], e["main"]))[0] + ".pdf"
+        building_this_pdf = os.path.realpath(args.pdf) == compiled
+        deadline = time.monotonic() + 30
+        try:
+            while True:
+                try:
+                    with open(args.pdf, "rb") as src:
+                        data = src.read()
+                except FileNotFoundError:
+                    if not building_this_pdf:
+                        raise
+                    data = b""
+                if not building_this_pdf or (data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")):
+                    break
+                if time.monotonic() >= deadline:
+                    sys.exit("pairpage: no complete compiled PDF yet; check the editor's build log")
+                time.sleep(0.2)
+        except OSError as x:
+            sys.exit(f"pairpage: cannot read {args.pdf}: {x.strerror}")
+        name = os.path.basename(args.pdf)
+    r = call(e["port"], "/read/upload?name=" + urllib.parse.quote(name), raw=data, ctype="application/pdf")
     if r.get("error"):
         sys.exit("pairpage: " + r["error"])
     txt = os.path.join(e["paper"], os.path.splitext(r["path"])[0] + ".txt")
@@ -148,7 +200,7 @@ def read(args):
 
 def note(args):
     """Mark a passage of the PDF the user is reading, with a note; says where the editor found the quoted words."""
-    e = editor_here(args.cwd, args.main)
+    e = (not args.main and args.doc and editor_with(args.doc)) or reading_editor(args)
     r = call(e["port"], "/read/note", {"id": args.doc, "page": args.page, "quote": args.quote, "note": args.note})
     if r.get("error"):
         sys.exit("pairpage: " + r["error"])
@@ -173,7 +225,7 @@ def note(args):
 
 def selection(args):
     cwd = args.cwd or os.getcwd()
-    editors = [editor_here(cwd, args.main)] if args.main else None
+    editors = [editor_here(cwd, args.main)] if args.main else editors_for(cwd) or [e for e in [editor_for(library_main())] if e]
     ctx = context(cwd, editors=editors)
     print(ctx or "pairpage: no open editor sharing context")
 
@@ -229,6 +281,8 @@ def main(argv=None):
     p.add_argument("pdf")
     p.add_argument("--main")
     p.add_argument("--cwd")
+    p.add_argument("--agent", choices=agents)
+    p.add_argument("--session-id")
     p = sub.add_parser("note")
     p.add_argument("--main")
     p.add_argument("--quote", default="")

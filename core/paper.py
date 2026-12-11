@@ -1,7 +1,7 @@
 """The paper and its editors: find the main .tex, check TeX, keep machine-local files out of git, reach a running editor."""
 import json, os, re, shutil, subprocess, sys, urllib.request
 
-from common import running_editors, tex_env
+from common import LIBRARY, LIBRARY_MAIN, running_editors, tex_env
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVE = os.path.join(HERE, "serve.py")
@@ -102,9 +102,21 @@ def editor_for(main):
 
 
 def editors_for(cwd):
-    """Running editors for the project at cwd: the paper folder is cwd, inside it, or contains it."""
+    """Running paper editors for the project at cwd: the paper folder is cwd, inside it, or contains it."""
     cwd = os.path.realpath(cwd)
-    return [s for s in running_editors() if (p := s.get("paper", "")) == cwd or p.startswith(cwd + os.sep) or cwd.startswith(p + os.sep)]
+    return [s for s in running_editors() if s.get("main") != LIBRARY_MAIN
+            and ((p := s.get("paper", "")) == cwd or p.startswith(cwd + os.sep) or cwd.startswith(p + os.sep))]
+
+
+def library_main():
+    """The reading library's "main", as editors register it: where PDFs read with no paper open go."""
+    os.makedirs(LIBRARY, exist_ok=True)
+    return os.path.join(os.path.realpath(LIBRARY), LIBRARY_MAIN)
+
+
+def editor_with(doc):
+    """The running editor that holds PDF `doc` (an id from `read`) for reading, or None."""
+    return next((e for e in running_editors() if os.path.isfile(os.path.join(e["paper"], ".pairpage", "reading", f"{doc}.pdf"))), None)
 
 
 def post(port, path):

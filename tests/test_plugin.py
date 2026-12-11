@@ -11,7 +11,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -352,10 +352,47 @@ class PluginTest(unittest.TestCase):
         self.assertEqual(cli('stop', '--all')['stopped'], [])
 
 
+    def test_read_without_paper(self):
+        """With no paper open, `read` opens the PDF in the reading library, attached to the chat; no TeX involved."""
+        # entered first, so it is removed last: after the cleanups that stop the editors registered in it
+        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='pairpage library '))
+        folder = Path(tmp).resolve()
+        servers = folder / 'cache/pairpage/servers'
+        self.addCleanup(lambda: [os.kill(json.loads(f.read_text())['pid'], signal.SIGTERM) for f in servers.glob('*.json')])
+        env = dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'))
+        run = lambda *args, stdin=None: subprocess.check_output([sys.executable, ROOT / 'core/pairpage.py', *map(str, args)], cwd=folder,
+                                                                text=True, timeout=60, env=env, input=stdin)
+        pdf = folder / 'paper to read.pdf'
+        pdf.write_bytes(b'%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n')
+        reader = json.loads(run('read', pdf, '--agent', 'claude', '--session-id', 'library-chat'))
+        doc, port = reader['id'], int(reader['url'].split(':')[2].split('/')[0])
+        self.assertEqual(json.loads(next(servers.glob('*.json')).read_text())['main'], '-')
+        with urlopen(f'http://127.0.0.1:{port}/') as page:   # no paper: the root is the PDF read last
+            self.assertTrue(page.geturl().endswith('/read/' + doc))
+        def post(path, data):
+            req = Request(f'http://127.0.0.1:{port}{path}', data=json.dumps(data).encode(), headers={'Content-Type': 'application/json'})
+            with urlopen(req, timeout=5) as r:
+                return json.load(r)
+        with urlopen(f'http://127.0.0.1:{port}/status?read={doc}', timeout=10):
+            pass
+        post('/read/state', {'id': doc, 'page': 2, 'selection': {'page': 2, 'text': 'read on its own'}})
+        hook = lambda session: run('hook', '--agent', 'claude', stdin=json.dumps({'session_id': session, 'cwd': str(folder), 'prompt': 'x'}))
+        context = json.loads(hook('library-chat'))['hookSpecificOutput']['additionalContext']
+        self.assertIn('read on its own', context)
+        self.assertIn('note --doc ' + doc, context)   # no --main: there is no paper
+        self.assertEqual(hook('another-chat'), '')     # the library is attached to the chat that read it
+        self.assertIn('read on its own', run('selection'))
+        run('note', '--doc', doc, '--page', '2', '--quote', 'read on its own', '--note', 'Library note')
+        with urlopen(f'http://127.0.0.1:{port}/read?id={doc}') as r:
+            self.assertEqual(json.load(r)['notes'][0]['note'], 'Library note')
+        self.assertEqual(json.loads(run('stop'))['stopped'][0]['port'], port)   # no paper in this folder: stop closes the library
+
+
     def test_google_doc_selection_ships(self):
         """The skill runs google-docs/selection.js in the doc's page; it must ship, and leave the clipboard alone."""
         skill = (ROOT / 'skills/open/SKILL.md').read_text()
         self.assertIn('../../google-docs/selection.js', skill)
+        self.assertIn('insertComment', skill)   # the agent signs its suggestions with its model name
         script = (ROOT / 'google-docs/selection.js').read_text()
         self.assertIn('new W.DataTransfer()', script)   # its own clipboard object, not the user's
         self.assertNotIn('navigator.clipboard', script)

@@ -1,6 +1,6 @@
 {
   "name": "pairpage",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Get on the same page with your agent: it sees what you select, and you accept or reject each edit. For LaTeX papers with a live PDF, and PDFs to read and annotate.",
   "author": {
     "name": "Timez-zx"

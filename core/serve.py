@@ -12,16 +12,19 @@ Only changes the agent marked as its own (POST /mark, from the agent's edit hook
 session log of the agent, POST /follow) become suggestions; any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
 for agents that cannot mark their edits.
 
+With "-" for main.tex it is the reading library: no paper, only readers, for PDFs read on their own.
+
 usage: python3 serve.py <paper_dir> <main.tex> [port] [--review-all]   # port: $PORT, else the first free one from 5190
 """
 import atexit, collections, hashlib, http.server, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.parse
-from common import REG_DIR, code_id, free_port, tex_env, write_json
+from common import LIBRARY_MAIN, REG_DIR, code_id, free_port, tex_env, write_json
 import hostapi
 
 REVIEW_ALL = "--review-all" in sys.argv
 ARGS = [a for a in sys.argv[1:] if a != "--review-all"]
 PAPER = os.path.realpath(ARGS[0])
 MAIN = ARGS[1]
+LIBRARY = MAIN == LIBRARY_MAIN   # no paper: readers only (pairpage.py read with no paper open)
 # $PORT wins: an app that starts the server from a launch configuration sets it when it moves the server to another port
 PORT = int(os.environ.get("PORT") or (ARGS[2] if len(ARGS) > 2 else 0)) or free_port()
 STEM = os.path.splitext(MAIN)[0]
@@ -123,20 +126,21 @@ def watch():
     files, walked, reads, base, started, shown, worker = set(), 0.0, build_reads(), None, None, None, None
     checked = time.time()
     while True:
-        if time.monotonic() - walked >= WALK_EVERY:
-            files, walked = listing(), time.monotonic()
-        now = look(files, reads)
-        if worker and not worker.is_alive():   # a build finished: what it touched is not a change,
-            worker, reads = None, build_reads()  # but a source edited while it ran is
-            files, walked = listing(), time.monotonic()
+        if not LIBRARY:   # the library has no paper to watch or build
+            if time.monotonic() - walked >= WALK_EVERY:
+                files, walked = listing(), time.monotonic()
             now = look(files, reads)
-            edited = any(now[1].get(p) != t for p, t in started[1].items() if os.path.splitext(p)[1] in EDITABLE)
-            base = None if edited else now
-        if not worker and now != base:
-            base = started = now
-            build["running"] = True
-            worker = threading.Thread(target=run_build, daemon=True)
-            worker.start()
+            if worker and not worker.is_alive():   # a build finished: what it touched is not a change,
+                worker, reads = None, build_reads()  # but a source edited while it ran is
+                files, walked = listing(), time.monotonic()
+                now = look(files, reads)
+                edited = any(now[1].get(p) != t for p, t in started[1].items() if os.path.splitext(p)[1] in EDITABLE)
+                base = None if edited else now
+            if not worker and now != base:
+                base = started = now
+                build["running"] = True
+                worker = threading.Thread(target=run_build, daemon=True)
+                worker.start()
         t = time.time()
         if t - checked > PAUSED:   # the computer slept: nobody could use the editor then, so that time is not idle,
             used["at"] = t         # and an open page has had no chance to ask again yet
@@ -661,7 +665,14 @@ class H(http.server.BaseHTTPRequestHandler):
         used["at"] = time.time()
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        if u.path == "/" or READ_PAGE.match(u.path):   # the paper editor, or the reader of one PDF (/read/<id>)
+        if u.path == "/" and LIBRARY:   # no paper here: the PDF read last
+            docs = read_docs()
+            if not docs:
+                return self.send(b"<p>pairpage: no PDF to read yet. Ask your assistant to read one.</p>", "text/html; charset=utf-8")
+            self.send_response(302)
+            self.send_header("Location", "/read/" + (reading["open"] or docs[0]["id"]))
+            self.end_headers()
+        elif u.path == "/" or READ_PAGE.match(u.path):   # the paper editor, or the reader of one PDF (/read/<id>)
             self.send(open(os.path.join(HERE, "editor.html"), "rb").read(), "text/html; charset=utf-8")
         elif u.path.startswith("/static/"):
             p = os.path.realpath(os.path.join(STATIC, u.path[len("/static/"):]))
@@ -908,24 +919,28 @@ def register():
         signal.signal(sig, lambda *_: sys.exit(0))
 
 
-if not os.path.isfile(os.path.join(PAPER, MAIN)):
+if LIBRARY:
+    os.makedirs(PAPER, exist_ok=True)
+elif not os.path.isfile(os.path.join(PAPER, MAIN)):
     sys.exit(f"pairpage: no {MAIN} in {PAPER}")
-try:
-    with open(os.path.join(PAPER, MAIN), "rb"):
-        pass
-except PermissionError:
-    # macOS privacy protection can block an app-started process from folders such as ~/Documents.
-    sys.exit(f"pairpage: cannot read {PAPER}: macOS blocked this process; start the editor from the session's shell instead")
+else:
+    try:
+        with open(os.path.join(PAPER, MAIN), "rb"):
+            pass
+    except PermissionError:
+        # macOS privacy protection can block an app-started process from folders such as ~/Documents.
+        sys.exit(f"pairpage: cannot read {PAPER}: macOS blocked this process; start the editor from the session's shell instead")
 try:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), H)  # local only: reach it through the app or a tunnel
 except OSError as e:
     sys.exit(f"pairpage: port {PORT} is busy ({e.strerror}); pass another port")
 adopt_old_folder()
 take_over()
-look(listing(), build_reads())   # so the first /status already lists the sources
+if not LIBRARY:
+    look(listing(), build_reads())   # so the first /status already lists the sources
 register()
 threading.Thread(target=watch, daemon=True).start()
-print(f"pairpage: editing {PAPER}/{MAIN} at http://localhost:{PORT}", flush=True)
+print(f"pairpage: {'reading PDFs in ' + PAPER if LIBRARY else f'editing {PAPER}/{MAIN}'} at http://localhost:{PORT}", flush=True)
 try:
     server.serve_forever()
 except KeyboardInterrupt:

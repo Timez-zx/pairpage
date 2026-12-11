@@ -4,6 +4,9 @@ import errno, glob, hashlib, json, os, signal, socket, tempfile, time
 # Each running editor writes <port>.json here so prompt hooks can find the editor for their project.
 REG_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "pairpage", "servers")
 FIRST_PORT = 5190
+# PDFs read with no paper open go to the reading library: an editor with no paper (main "-") on this folder.
+LIBRARY = os.path.join(os.path.dirname(REG_DIR), "library")
+LIBRARY_MAIN = "-"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the pairpage checkout or installed plugin
 
 

@@ -2,6 +2,7 @@
 what the user decided, the last build, and the current selection."""
 import json, os, shlex, urllib.parse, urllib.request
 
+from common import LIBRARY_MAIN
 from paper import editors_for
 
 CLI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pairpage.py")
@@ -56,7 +57,7 @@ def context(cwd, consume=False, editors=None, edit_tool=None, consumer=None):
         if not editing and not rd:
             continue
         rp = os.path.relpath(e["paper"], os.path.realpath(cwd))
-        if rp.startswith("..") and not os.path.realpath(cwd).startswith(e["paper"] + os.sep):
+        if e["main"] == LIBRARY_MAIN or rp.startswith("..") and not os.path.realpath(cwd).startswith(e["paper"] + os.sep):
             rp = e["paper"]   # a paper outside the agent's folder (a chat can open one): absolute paths read better
         fp = lambda f: os.path.normpath(os.path.join(rp, f)) if f else f
         span = lambda f, a, b: f"{fp(f)}:{a}" + (f"-{b}" if b and b != a else "")
@@ -81,13 +82,13 @@ def context(cwd, consume=False, editors=None, edit_tool=None, consumer=None):
                 lines.append("The last build failed: " + "; ".join((f"{fp(x['file'])}:{x['line']}: " if x.get("file") else "") + clip(x.get("msg"), 200) for x in errs[:3])
                              + f" (full log: {fp(os.path.splitext(e['main'])[0] + '.log')}).")
         if rd:
-            main_arg = shlex.quote(os.path.join(e["paper"], e["main"]))
+            main_arg = "" if e["main"] == LIBRARY_MAIN else " --main " + shlex.quote(os.path.join(e["paper"], e["main"]))   # the library: --doc finds it
             doc_id = shlex.quote(os.path.splitext(os.path.basename(rd["path"]))[0])
             doc = (f"\"{rd['name']}\" (the PDF: {fp(rd['path'])}" + (f"; its text, page by page, as the reader reads it: {fp(rd['text'])}" if rd.get("text") else "")
                    + f"). {rd.get('notes') or 'No'} note{'' if rd.get('notes') == 1 else 's'} so far. To mark a passage in it for the user, with a note on why it "
-                   f"matters, run: python3 {shlex.quote(CLI)} note --main {main_arg} --doc {doc_id} --page N --quote \"5 to 15 words exactly as printed\" --note \"...\" "
+                   f"matters, run: python3 {shlex.quote(CLI)} note{main_arg} --doc {doc_id} --page N --quote \"5 to 15 words exactly as printed\" --note \"...\" "
                    f"(the reader highlights the quoted words; the command says whether it found them).")
-            lines.append(f"The user is reading a PDF with you, in a reader tab of its own (not the paper), on page {rd.get('page')}: {doc}" if reading
+            lines.append(f"The user is reading a PDF with you, in a reader tab of its own{'' if e['main'] == LIBRARY_MAIN else ' (not the paper)'}, on page {rd.get('page')}: {doc}" if reading
                          else f"The user also has a PDF open for reading in another tab: {doc}")
         parts = []
         if reading:

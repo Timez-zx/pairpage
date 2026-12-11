@@ -1,6 +1,6 @@
 ---
 name: open
-description: Open pairpage to edit a local LaTeX paper with a live PDF, review edits, read and annotate a PDF alongside the paper, or work on a Google Doc with suggested edits. Use when the user asks for pairpage, refers to its PDF selections, or gives a Google Doc link to work on.
+description: Open pairpage to edit a local LaTeX paper with a live PDF, review edits, read and annotate a PDF (a file or a link, with or without a paper), or work on a Google Doc with suggested edits. Use when the user asks for pairpage, refers to its PDF selections, gives a PDF or Google Doc to read or work on with them, or has a PDF open in the browser and wants to ask about what they select in it.
 ---
 
 # Open pairpage
@@ -16,7 +16,7 @@ Resolve this skill directory to its physical path (follow symlinks), then locate
 
 The regular launcher prints JSON once the server answers and leaves it running. The returned `paper` directory and `main` filename identify the document. Report any missing TeX tools. The editor compiles automatically; check its build status before reporting that the preview succeeded.
 
-When the user is done with it or asks to close it, run `stop [MAIN.tex]` on the same executable (`stop --all` for every editor). An editor nobody has used for 30 minutes stops on its own; `open` starts it again.
+When the user is done with it or asks to close it, run `stop [MAIN.tex]` on the same executable (in a folder with no paper, it stops the reading library; `stop --all` stops every editor). An editor nobody has used for 30 minutes stops on its own; `open` starts it again.
 
 ## Work with selections
 
@@ -33,10 +33,12 @@ When the user gives a Google Doc link ("open this doc", "work on this doc"), the
 1. Open the doc in your browser pane and show the pane, never the system browser. Read the doc with the connector. If the read has no `revisionId`, the user can only view it: say so, and offer a copy they own.
 2. When the user means their selection ("this", "what I selected"), run the contents of `../../google-docs/selection.js` (next to `core/`) in the doc's page with the pane's JavaScript tool. It returns the selected `text` without touching the clipboard. Empty `text` means nothing is selected: ask them to select it in the pane. Run it again for each request; the selection changes.
 3. Read the doc again and find that text in its body (paragraphs end in `\n`; a selection across paragraphs may carry one extra at the end). If it occurs more than once, take a screenshot of the pane, where the selection is highlighted, to tell which; ask if still unsure.
-4. Make requested changes as suggestions: send the edit with `writeControl.writeMode` set to `SUGGEST` and `requiredRevisionId` from that read, change only the words that change, and read the doc again to check they show as suggestions. The user accepts them in the doc, one by one or all at once with **Tools → Review suggested edits → Accept all**.
+4. Make requested changes as suggestions: send the edit with `writeControl.writeMode` set to `SUGGEST` and `requiredRevisionId` from that read, change only the words that change, and read the doc again to check they show as suggestions. Suggestions and comments carry the user's name, so mark yours: in the same batch, add `{"insertComment": {"range": {"startIndex": S, "endIndex": E}, "content": "MODEL: what changed"}}` on the changed text, where MODEL is your model's name (such as "Claude Opus 5.5"). Start every comment you write with it. The user accepts them in the doc, one by one or all at once with **Tools → Review suggested edits → Accept all**.
 
 ## Read and annotate a PDF
 
-With the project editor running, run `python3 "<executable>" read "/path/to/reference.pdf" --main "/path/to/paper.tex"` and open its returned URL in the browser pane. This imports a separate reading copy. The reader reports page and selection to the chat and saves its extracted text beside the copy.
+Run `python3 "<executable>" read PDF --agent AGENT --session-id "${CLAUDE_SESSION_ID}"` (Codex: `--agent codex`, no session id; OpenCode: `--agent opencode`), where PDF is a file path or a link (an arXiv abstract link means its PDF). Open its returned URL in your browser pane, never the system browser. With a paper open here (or `--main PAPER.tex`), the PDF joins that paper's editor; with none, it opens in pairpage's reading library, attached to this chat, and no TeX is needed. Each read imports a reading copy. The reader reports page and selection to the chat and saves its extracted text beside the copy.
 
-To annotate a selected passage, use the document ID, project main path and page from the reader context. Run `note --main MAIN.tex --doc ID --page N --quote "words as printed" --note "your annotation"` on the same executable. Distinguish a note saved from a highlight actually located on the page.
+A PDF open in the browser's own viewer hides its selection from you: when the user asks about one, read its link with pairpage instead and open the returned URL in the pane.
+
+To annotate a selected passage, use the document ID and page from the reader context. Run `note --doc ID --page N --quote "words as printed" --note "your annotation"` on the same executable (add `--main MAIN.tex` when the reader context shows it). Distinguish a note saved from a highlight actually located on the page.
