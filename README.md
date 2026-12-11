@@ -4,36 +4,36 @@ Write a LaTeX paper with OpenCode, Claude Code or Codex. The source and a live P
 
 ## Install
 
-All three clients use the same editor and `open` skill. Run the commands for your client from the checkout or the extracted release folder and keep the folder available.
-
-**OpenCode**
-
-Link the skill into OpenCode's skill directory once:
-
-```sh
-mkdir -p ~/.config/opencode/skills
-ln -s "$PWD/skills/open" ~/.config/opencode/skills/
-```
-
-Start `opencode` in the paper project and ask “Use texvibe to open paper.tex”. Open the returned URL, select a passage, and ask about it in the same chat. The skill reads the live selection on demand. Use `/connect` to add a provider and `/models` to switch models. Keep the paper URL and chat open when switching.
-
-**Codex**
-
-```sh
-codex plugin marketplace add .
-codex plugin add texvibe@texvibe
-```
-
-Review the two texvibe hooks in **Settings → Hooks** or `/hooks` in the CLI. In a new local chat, ask “Use texvibe to open paper.tex”.
+Needs Python 3 and TeX with `latexmk`. Use it on your own computer, not over SSH.
 
 **Claude Code**
 
 ```sh
-claude plugin marketplace add .
+claude plugin marketplace add Timez-zx/texvibe
 claude plugin install texvibe@texvibe
 ```
 
-Start a new local session or reload plugins and run `/texvibe:open`. For a development session, run `claude --plugin-dir /absolute/path/to/texvibe`. Claude Desktop can also start the editor with its native preview configuration.
+Then run `/texvibe:open` in a new session.
+
+**Codex**
+
+```sh
+codex plugin marketplace add Timez-zx/texvibe
+codex plugin add texvibe@texvibe
+```
+
+Trust the two texvibe hooks in `/hooks`, then ask “Use texvibe to open paper.tex” in a new chat. Allow the editor to run outside the sandbox.
+
+**OpenCode**
+
+```sh
+git clone https://github.com/Timez-zx/texvibe.git ~/texvibe
+mkdir -p ~/.config/opencode/skills && ln -s ~/texvibe/skills/open ~/.config/opencode/skills/
+```
+
+Then ask “Use texvibe to open paper.tex”, and open the URL it returns.
+
+**Developing:** `claude --plugin-dir "$PWD"`, or `codex plugin marketplace add .` from the checkout.
 
 ## Use
 
