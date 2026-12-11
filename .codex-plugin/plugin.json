@@ -1,6 +1,6 @@
 {
   "name": "pairpage",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Get on the same page with your agent: it sees what you select, and you accept or reject each edit. For LaTeX papers with a live PDF, and PDFs to read and annotate.",
   "skills": "./skills/",
   "hooks": "./hosts/codex/hooks.json",

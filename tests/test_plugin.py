@@ -400,6 +400,22 @@ class PluginTest(unittest.TestCase):
         import package_plugin
         self.assertIn('google-docs/selection.js', package_plugin.SOURCES)
 
+    def test_overleaf_review_ships(self):
+        """The skill runs overleaf/review.js in the project's page; it must ship and offer what the skill calls."""
+        skill = (ROOT / 'skills/open/SKILL.md').read_text()
+        self.assertIn('../../overleaf/review.js', skill)
+        script = (ROOT / 'overleaf/review.js').read_text()
+        for name in ('suggest', 'selection', 'text'):
+            self.assertIn('pairpageOverleaf.' + name + '(', skill)
+            self.assertRegex(script, r'window\.pairpageOverleaf = \{[^}]*\b%s\b' % name)
+        self.assertIn('if (window.pairpageOverleaf) return', script)   # running it again changes nothing
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import package_plugin
+        self.assertIn('overleaf/review.js', package_plugin.SOURCES)
+        if shutil.which('node'):
+            run = subprocess.run(['node', '--check', str(ROOT / 'overleaf/review.js')], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,6 +1,6 @@
 ---
 name: open
-description: Open pairpage to edit a local LaTeX paper with a live PDF, review edits, read and annotate a PDF (a file or a link, with or without a paper), or work on a Google Doc with suggested edits. Use when the user asks for pairpage, refers to its PDF selections, gives a PDF or Google Doc to read or work on with them, or has a PDF open in the browser and wants to ask about what they select in it.
+description: Open pairpage to edit a local LaTeX paper with a live PDF, review edits, read and annotate a PDF (a file or a link, with or without a paper), or work on a Google Doc or Overleaf project with suggested edits. Use when the user asks for pairpage, refers to its PDF selections, gives a PDF, Google Doc or Overleaf project to read or work on with them, or has a PDF open in the browser and wants to ask about what they select in it.
 ---
 
 # Open pairpage
@@ -34,6 +34,14 @@ When the user gives a Google Doc link ("open this doc", "work on this doc"), the
 2. When the user means their selection ("this", "what I selected"), run the contents of `../../google-docs/selection.js` (next to `core/`) in the doc's page with the pane's JavaScript tool. It returns the selected `text` without touching the clipboard. Empty `text` means nothing is selected: ask them to select it in the pane. Run it again for each request; the selection changes.
 3. Read the doc again and find that text in its body (paragraphs end in `\n`; a selection across paragraphs may carry one extra at the end). If it occurs more than once, take a screenshot of the pane, where the selection is highlighted, to tell which; ask if still unsure.
 4. Make requested changes as suggestions: send the edit with `writeControl.writeMode` set to `SUGGEST` and `requiredRevisionId` from that read, change only the words that change, and read the doc again to check they show as suggestions. Suggestions and comments carry the user's name, so mark yours: in the same batch, add `{"insertComment": {"range": {"startIndex": S, "endIndex": E}, "content": "MODEL: what changed"}}` on the changed text, where MODEL is your model's name (such as "Claude Opus 5.5"). Start every comment you write with it. The user accepts them in the doc, one by one or all at once with **Tools → Review suggested edits → Accept all**.
+
+## Work on an Overleaf project
+
+When the user gives an Overleaf project link, there is nothing to install: open it in your browser pane and show the pane, never the system browser. If Overleaf asks them to sign in, ask them to sign in there; never type their password. Overleaf's Track Changes needs a paid plan, so your edits arrive as comments the user accepts with a click.
+
+1. Run the contents of `../../overleaf/review.js` (next to `core/`) in the project's page with the pane's JavaScript tool, followed by the call you need, such as `;await pairpageOverleaf.selection()`. Running it again does no harm, and after a page reload it must run again before any call.
+2. `pairpageOverleaf.selection()` gives what the user selected: in the source (`where: "source"`, with `file`, `line` and `text`) or in the PDF preview (`where: "pdf"`, with `page` and `text`). Empty `text` means nothing is selected: ask them to select it in the pane. `pairpageOverleaf.text()` gives the open file's source. Find PDF text in that source; if it isn't there, ask them to open the right file in Overleaf's file tree.
+3. For each requested change, call `await pairpageOverleaf.suggest(QUOTE, REPLACEMENT, WHY, MODEL)`: QUOTE is the source text to replace, exactly once in the open file; REPLACEMENT its new text; WHY a few words; MODEL your model's name (such as "Claude Opus 5.5"). Put several calls in one run; each returns once the server has the comment (`saved: false` means it may not have, so don't reload the page). Each becomes a comment on QUOTE, signed with MODEL and showing the new text, with **Accept** and **Reject** buttons: Accept replaces the text in the page and resolves the comment, Reject only resolves it. Don't edit the source yourself unless the user asks you to.
 
 ## Read and annotate a PDF
 
