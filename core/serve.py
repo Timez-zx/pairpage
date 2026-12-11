@@ -6,6 +6,7 @@ editor, or by the agent); latexmk's exit code says whether the build failed. It 
 build read (latexmk's .fls) and the sources every 0.4 s, and lists the whole folder every 2 s for new files.
 The page waits on /status for the next change, then reloads the PDF and picks up outside edits.
 With no request for 30 minutes (no page open, no agent asking) the editor exits; `open` starts it again.
+Time the computer is asleep does not count.
 
 Only changes the agent marked as its own (POST /mark, from the agent's edit hook, or a write in a followed
 session log of the agent, POST /follow) become suggestions; any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
@@ -50,6 +51,7 @@ disk = {"sources": {}, "pdf": 0}           # what the page shows of the disk: so
 changed = threading.Condition()            # notified when status() would answer differently; rev counts those changes
 rev = {"n": int(time.time() * 1000)}       # starts anywhere: a page that saw another editor's rev gets an answer at once
 IDLE_EXIT = float(os.environ.get("PAIRPAGE_IDLE_EXIT") or 1800)   # seconds without a request before the editor exits
+PAUSED = 5.0                               # a longer gap between two checks: this process did not run (the computer slept)
 used = {"at": time.time()}                 # the last request: an open page asks at least every WAIT seconds
 
 
@@ -119,6 +121,7 @@ def watch():
     """One loop for the disk: rebuild when a file the build reads changes (or files come or go), and tell
     waiting pages when what they show changes. The build runs on its own thread, so pages hear of edits meanwhile."""
     files, walked, reads, base, started, shown, worker = set(), 0.0, build_reads(), None, None, None, None
+    checked = time.time()
     while True:
         if time.monotonic() - walked >= WALK_EVERY:
             files, walked = listing(), time.monotonic()
@@ -134,8 +137,12 @@ def watch():
             build["running"] = True
             worker = threading.Thread(target=run_build, daemon=True)
             worker.start()
-        if not worker and time.time() - used["at"] > IDLE_EXIT:   # nobody has used it for a while: exit as on SIGTERM,
-            os.kill(os.getpid(), signal.SIGTERM)                  # so it hands over its state and unregisters
+        t = time.time()
+        if t - checked > PAUSED:   # the computer slept: nobody could use the editor then, so that time is not idle,
+            used["at"] = t         # and an open page has had no chance to ask again yet
+        checked = t
+        if not worker and t - used["at"] > IDLE_EXIT:   # nobody has used it for a while: exit as on SIGTERM,
+            os.kill(os.getpid(), signal.SIGTERM)        # so it hands over its state and unregisters
             return
         snap = json.dumps(status(), sort_keys=True)
         if snap != shown:

@@ -315,7 +315,7 @@ class PluginTest(unittest.TestCase):
 
 
     def test_stop_and_idle_exit(self):
-        """`stop` ends an editor; one nobody has used for a while ends on its own."""
+        """`stop` ends an editor; one nobody has used for a while ends on its own, not counting time the computer slept."""
         # entered first, so it is removed last: after the cleanups that stop the editors registered in it
         tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='pairpage stop '))
         folder = Path(tmp).resolve()
@@ -333,6 +333,16 @@ class PluginTest(unittest.TestCase):
             return not (servers / f'{port}.json').exists()
         idle = cli('open', '--agent', 'opencode', paper / 'main.tex', PAIRPAGE_IDLE_EXIT='3')
         self.assertTrue(gone(idle['port'], 30))
+        # frozen for longer than the limit, as when the computer sleeps: it was not idle then, so it stays, and exits later
+        slept = cli('open', '--agent', 'opencode', paper / 'main.tex', PAIRPAGE_IDLE_EXIT='4')
+        pid = json.loads((servers / f"{slept['port']}.json").read_text())['pid']
+        os.kill(pid, signal.SIGSTOP)
+        try:
+            time.sleep(6)
+        finally:
+            os.kill(pid, signal.SIGCONT)
+        self.assertFalse(gone(slept['port'], 2))
+        self.assertTrue(gone(slept['port'], 30))
         opened = cli('open', '--agent', 'opencode', paper / 'main.tex')
         self.assertFalse(opened['running'])
         self.assertEqual(cli('stop', paper / 'main.tex')['stopped'][0]['port'], opened['port'])
