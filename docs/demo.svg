@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 690" role="img" aria-labelledby="pp-title pp-desc">
+  <title id="pp-title">pairpage: a page beside your agent's chat</title>
+  <desc id="pp-desc">Before: you ask the agent in its chat to make a line clearer, and it cannot tell which line, because it only sees the chat. With pairpage: a page opens beside the chat. You select a sentence on the page, the agent gets the selection in the chat and suggests an edit, and you accept or reject the edit on the page.</desc>
+
+  <rect width="1280" height="690" rx="34" fill="#fff8ee"/>
+  <rect x="1" y="1" width="1278" height="688" rx="33" fill="none" stroke="#eadac8" stroke-width="2"/>
+
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#29233a">
+    <!-- Before: the agent lives in a chat and cannot see what you are looking at. -->
+    <rect x="31" y="22" width="1218" height="124" rx="30" fill="#f6eadb"/>
+    <g transform="translate(166 -60) scale(.4)">
+    <g stroke="#302842" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M99 515v-43c0-31 18-53 47-61l45-4c33 3 55 26 58 58l6 50z" fill="#ed9c8d"/>
+      <path d="M101 514v-34c8 19 32 22 61 22h90l3 13z" fill="#db7c79" stroke="none"/>
+      <path d="M129 476v39m95-42 6 42" fill="none"/>
+      <path d="M146 394l-1 21c6 19 34 25 48 1l-3-24z" fill="#cb855f"/>
+      <path d="M148 400l42-5 0 12c-12 9-31 7-42-2z" fill="#b97050" stroke="none"/>
+      <path d="M124 347c-6-35 12-60 46-64 38-4 60 18 59 54l-1 10 11 12c2 3-1 6-7 7l-5 1c-2 24-18 36-43 36-30 0-50-14-56-38z" fill="#d7946d"/>
+      <path d="M124 365c-13-9-18-27-14-45-9-10-5-27 11-36 0-19 22-29 39-23 14-14 38-10 48 3 16-4 31 6 32 20 2 18-14 26-30 25-15 0-28-6-43-10-3 15-13 24-25 28l-3 20-9 3z" fill="#3c304c"/>
+      <path d="M122 310c4-8 12-13 22-13m16-20c10-7 23-6 31 0" fill="none" stroke="#6c5874" stroke-width="3"/>
+      <path d="M143 350c-9-11-21-5-21 5 0 10 7 15 16 14" fill="#d7946d"/>
+      <path d="M199 325l16 7m-25 46c6-7 15-8 21-3" fill="none" stroke-width="3.4"/>
+      <ellipse cx="211" cy="343" rx="3.3" ry="4.8" fill="#302842" stroke="none"/>
+      <ellipse cx="188" cy="356" rx="9" ry="5" fill="#e48079" stroke="none"/>
+      <path d="M102 515h151" fill="none"/>
+    </g>
+    </g>
+    <g transform="rotate(8 262 119)" stroke="#302842" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="244" y="96" width="36" height="46" rx="5" fill="#fffdfa"/>
+      <path d="M251 115h22" fill="none" stroke="#f0c14f" stroke-width="6"/>
+      <path d="M251 106h22m-22 18h22m-22 8h13" fill="none" stroke="#b9add6"/>
+    </g>
+    <g>
+      <rect x="1118" y="34" width="118" height="104" rx="14" fill="#37304b" stroke="#302842" stroke-width="2.5"/>
+      <path d="M1120 57h114" fill="none" stroke="#5a4f77" stroke-width="2"/>
+      <circle cx="1134" cy="46" r="3.5" fill="#8f84ad"/><circle cx="1146" cy="46" r="3.5" fill="#8f84ad"/><circle cx="1158" cy="46" r="3.5" fill="#8f84ad"/>
+      <g transform="translate(878.5 -12) scale(.28)">
+    <g stroke="#302842" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1029 468v39c0 5-4 9-9 9h-24c-5 0-9-4-9-9 0-9 7-16 16-16h5v-23zm76 0v39c0 5 4 9 9 9h24c5 0 9-4 9-9 0-9-7-16-16-16h-5v-23z" fill="#a699d1"/>
+      <path d="M1137 416c18 3 29 17 32 36m-165-30c-18 0-30-9-36-22" fill="none" stroke-width="16"/>
+      <path d="M1137 416c18 3 29 17 32 36m-165-30c-18 0-30-9-36-22" fill="none" stroke="#bdb2e3" stroke-width="9"/>
+      <path d="M1159 452c-7 8-5 17 0 21l6-7 7 1 2 9c9-2 13-12 8-20-4-7-17-10-23-4z" fill="#bdb2e3"/>
+      <path d="M975 398c-1-10-8-16-17-15l1 8-5 5-8-4c-4 10 3 18 12 18 8 0 17-4 17-12z" fill="#bdb2e3"/>
+      <rect x="999" y="383" width="140" height="104" rx="34" fill="#c5b8e9"/>
+      <path d="M1005 461c5 13 16 23 31 23h68c15 0 23-8 28-23-10 8-21 12-33 12h-61c-13 0-24-4-33-12z" fill="#aea0d9" stroke="none"/>
+      <rect x="1041" y="424" width="56" height="33" rx="13" fill="#f4eefb"/>
+      <path d="M1055 441h8l5-6 5 10 5-4h5" fill="none" stroke="#7155a0" stroke-width="2.5"/>
+      <path d="M1068 303l-7-30" fill="none"/>
+      <circle cx="1059" cy="271" r="10" fill="#f3c257"/>
+      <rect x="979" y="321" width="29" height="51" rx="13" fill="#9a8ac6"/>
+      <rect x="1132" y="321" width="28" height="51" rx="13" fill="#9a8ac6"/>
+      <rect x="992" y="296" width="154" height="101" rx="38" fill="#cfc4ef"/>
+      <path d="M1005 320c6-10 15-14 26-14h70" fill="none" stroke="#eee8fa" stroke-width="4"/>
+      <rect x="1005" y="317" width="128" height="65" rx="26" fill="#37304b" stroke="none"/>
+      <circle cx="1031" cy="342" r="7" fill="none" stroke="#bcead5" stroke-width="4"/><circle cx="1097" cy="343" r="4" fill="none" stroke="#bcead5" stroke-width="4"/><path d="M1050 363q5-6 10 0t10 0t10 0" fill="none" stroke="#bcead5" stroke-width="4"/>
+      
+    </g>
+      </g>
+    </g>
+    <rect x="54" y="66" width="134" height="36" rx="18" fill="#e5d3ba"/>
+    <text x="121" y="91" text-anchor="middle" font-size="19" font-weight="800" letter-spacing="1.2" fill="#574530" textLength="108" lengthAdjust="spacingAndGlyphs">CHAT ONLY</text>
+    <g fill="#fffdfa" stroke="#302842" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M324 57h272a18 18 0 0 1 18 18v18a18 18 0 0 1-18 18H324a18 18 0 0 1-18-18v-1l-15-8 15-8v-1a18 18 0 0 1 18-18z"/>
+      <path d="M718 57h366a18 18 0 0 1 18 18v1l15 8-15 8v1a18 18 0 0 1-18 18H718a18 18 0 0 1-18-18V75a18 18 0 0 1 18-18z"/>
+    </g>
+    <g font-size="22" font-weight="600" text-anchor="middle">
+      <text x="460" y="92">Make this line clearer.</text>
+      <text x="901" y="92">Which line? I can’t see your page.</text>
+    </g>
+
+    <!-- With pairpage: a page beside the chat. -->
+    <rect x="31" y="350" width="1218" height="262" rx="131" fill="#f8ecdc"/>
+    <ellipse cx="126" cy="590" rx="100" ry="12" fill="#ecd9c3"/>
+    <ellipse cx="1150" cy="590" rx="98" ry="12" fill="#ecd9c3"/>
+    <rect x="40" y="180" width="166" height="36" rx="18" fill="#7659ae"/>
+    <text x="123" y="204" text-anchor="middle" font-size="17" font-weight="800" letter-spacing="1" fill="#fffdfa" textLength="140" lengthAdjust="spacingAndGlyphs">WITH PAIRPAGE</text>
+
+    <!-- The page: a whole document, with one sentence selected. -->
+    <rect x="223" y="186" width="440" height="416" rx="24" fill="#e9d4bc"/>
+    <rect x="215" y="176" width="440" height="416" rx="24" fill="#fffdfa" stroke="#302842" stroke-width="3"/>
+    <path d="M239 178h392a22 22 0 0 1 22 22v30H217v-30a22 22 0 0 1 22-22Z" fill="#eee7fa"/>
+    <path d="M217 231h436" fill="none" stroke="#302842" stroke-width="3"/>
+    <g fill="none" stroke="#655094" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M243 192h13l7 7v16h-20z"/>
+      <path d="M256 192v7h7m-15 5h10m-10 5h8"/>
+    </g>
+    <text x="278" y="212" font-size="23" font-weight="800">Shared page</text>
+    <circle cx="623" cy="204" r="7" fill="#8fcaab" stroke="#326d5d" stroke-width="2"/>
+    <rect x="640" y="244" width="5" height="58" rx="2.5" fill="#d8cfe8"/>
+
+    <text x="241" y="262" font-size="21" font-weight="800" textLength="137" lengthAdjust="spacingAndGlyphs">Launch notes</text>
+    <rect x="344" y="325" width="210" height="29" rx="6" fill="#ffe69a"/>
+    <g font-size="19" fill="#4f4760" lengthAdjust="spacingAndGlyphs">
+      <text x="241" y="293" textLength="334" lengthAdjust="spacingAndGlyphs">We planned to ship on Friday. The build</text>
+      <text x="241" y="319" textLength="321" lengthAdjust="spacingAndGlyphs">was green and every test had passed.</text>
+      <text x="241" y="345" textLength="102" lengthAdjust="spacingAndGlyphs">It was 5 pm.</text>
+      <text x="349" y="345" textLength="200" lengthAdjust="spacingAndGlyphs" fill="#29233a">The cat caused a delay.</text>
+      <text x="241" y="545" textLength="362" lengthAdjust="spacingAndGlyphs">We shipped on Monday, with one new rule:</text>
+      <text x="241" y="571" textLength="225" lengthAdjust="spacingAndGlyphs">no cats near the keyboard.</text>
+    </g>
+
+    <rect x="241" y="362" width="388" height="153" rx="15" fill="#fff" stroke="#aa99cf" stroke-width="2"/>
+    <rect x="253" y="374" width="364" height="38" rx="7" fill="#fae7e7"/>
+    <path d="M268 393h12" stroke="#96364d" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="296" y="401" font-size="22" fill="#793246" text-decoration="line-through" textLength="232" lengthAdjust="spacingAndGlyphs">The cat caused a delay.</text>
+    <rect x="253" y="417" width="364" height="38" rx="7" fill="#dff3e8"/>
+    <path d="M268 436h12m-6-6v12" stroke="#2c6a57" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="296" y="444" font-size="22" fill="#205947" textLength="279" lengthAdjust="spacingAndGlyphs">The cat sat on the keyboard.</text>
+    <rect x="253" y="465" width="122" height="38" rx="10" fill="#265f50"/>
+    <path d="M267 484l5 5 8-10" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="292" y="491" font-size="20" font-weight="700" fill="#fff">Accept</text>
+    <rect x="385" y="465" width="118" height="38" rx="10" fill="#fffdfa" stroke="#a698b5" stroke-width="1.8"/>
+    <path d="M400 480l8 8m0-8-8 8" fill="none" stroke="#665671" stroke-width="2.2" stroke-linecap="round"/>
+    <text x="418" y="491" font-size="20" font-weight="700">Reject</text>
+    <path d="M553 340l5 27 6-8 10-2z" fill="#355f54" stroke="#fffdfa" stroke-width="2.5" stroke-linejoin="round"/>
+
+    <!-- The agent's chat. -->
+    <rect x="693" y="186" width="355" height="416" rx="24" fill="#e9d4bc"/>
+    <rect x="685" y="176" width="355" height="416" rx="24" fill="#37304b" stroke="#302842" stroke-width="3"/>
+    <path d="M709 178h307a22 22 0 0 1 22 22v30H687v-30a22 22 0 0 1 22-22Z" fill="#4a4066"/>
+    <path d="M687 231h351" fill="none" stroke="#302842" stroke-width="3"/>
+    <path d="M711 195l9 9-9 9m15 1h13" fill="none" stroke="#bcead5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="750" y="212" font-size="23" font-weight="800" fill="#f4eefb">Agent chat</text>
+    <text x="862" y="264" text-anchor="middle" font-size="20" fill="#e1d7f2">Codex · Claude Code · OpenCode</text>
+
+    <rect x="760" y="286" width="262" height="92" rx="16" fill="#5a4d80"/>
+    <rect x="774" y="297" width="236" height="30" rx="8" fill="#ffebb2"/>
+    <text x="785" y="318" font-size="18" font-weight="600" fill="#5a4310" textLength="214" lengthAdjust="spacingAndGlyphs">“The cat caused a delay.”</text>
+    <text x="776" y="362" font-size="22" font-weight="700" fill="#fffdfa">Make this clearer?</text>
+
+    <rect x="703" y="404" width="262" height="92" rx="16" fill="#2a2438" stroke="#7d6eb3" stroke-width="2"/>
+    <text x="719" y="437" font-size="22" font-weight="700" fill="#f4eefb">How about this?</text>
+    <rect x="717" y="452" width="186" height="30" rx="8" fill="#dff3e8"/>
+    <text x="729" y="473" font-size="18" font-weight="600" fill="#205947">suggested an edit</text>
+
+    <rect x="703" y="544" width="319" height="32" rx="12" fill="#2a2438" stroke="#7d6eb3" stroke-width="2"/>
+    <path d="M718 553v14" stroke="#bcead5" stroke-width="2.5" stroke-linecap="round"/>
+
+    <!-- What you select reaches the chat; the agent's edit comes back to the page. -->
+    <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M207 442c13-17 16-46 18-68 1-13 4-22 11-28" stroke="#9c6c1d" stroke-dasharray="3 7"/>
+      <path d="M226 349l11-4-1 12" stroke="#9c6c1d"/>
+      <path d="M566 331c60-17 138-23 202-21" stroke="#9c6c1d" stroke-dasharray="3 7"/>
+      <path d="M758 302l11 8-11 8" stroke="#9c6c1d"/>
+      <path d="M699 468c-22 2-44-6-62-22" stroke="#7659ae" stroke-dasharray="3 7"/>
+      <path d="M650 446l-14-1 5 13" stroke="#7659ae"/>
+    </g>
+
+    <g transform="translate(-39.2 174) scale(.8)">
+    <g stroke="#302842" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M99 515v-43c0-31 18-53 47-61l45-4c33 3 55 26 58 58l6 50z" fill="#ed9c8d"/>
+      <path d="M101 514v-34c8 19 32 22 61 22h90l3 13z" fill="#db7c79" stroke="none"/>
+      <path d="M129 476v39m95-42 6 42" fill="none"/>
+      <path d="M220 464c26-10 41-35 52-62l14-34-20-9c-12 21-22 46-49 60" fill="#ed9c8d"/>
+      <path d="M263 362l4-17 3-13c1-5 7-7 11-3l3 7 18-5c8-2 12 7 5 10l-17 8-2 12-7 13z" fill="#cb855f"/>
+      <path d="M285 347l-6 3" fill="none" stroke-width="2.5"/>
+      <path d="M146 394l-1 21c6 19 34 25 48 1l-3-24z" fill="#cb855f"/>
+      <path d="M148 400l42-5 0 12c-12 9-31 7-42-2z" fill="#b97050" stroke="none"/>
+      <path d="M124 347c-6-35 12-60 46-64 38-4 60 18 59 54l-1 10 11 12c2 3-1 6-7 7l-5 1c-2 24-18 36-43 36-30 0-50-14-56-38z" fill="#d7946d"/>
+      <path d="M124 365c-13-9-18-27-14-45-9-10-5-27 11-36 0-19 22-29 39-23 14-14 38-10 48 3 16-4 31 6 32 20 2 18-14 26-30 25-15 0-28-6-43-10-3 15-13 24-25 28l-3 20-9 3z" fill="#3c304c"/>
+      <path d="M122 310c4-8 12-13 22-13m16-20c10-7 23-6 31 0" fill="none" stroke="#6c5874" stroke-width="3"/>
+      <path d="M143 350c-9-11-21-5-21 5 0 10 7 15 16 14" fill="#d7946d"/>
+      <path d="M202 330c4-3 9-3 13 0m-26 44c6 7 15 8 21 1" fill="none" stroke-width="2.8"/>
+      <ellipse cx="211" cy="343" rx="3.3" ry="4.8" fill="#302842" stroke="none"/>
+      <ellipse cx="188" cy="356" rx="9" ry="5" fill="#e48079" stroke="none"/>
+      <path d="M102 515h151" fill="none"/>
+    </g>
+    </g>
+    <g transform="translate(297.2 173.2) scale(.8)">
+    <g stroke="#302842" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1029 468v39c0 5-4 9-9 9h-24c-5 0-9-4-9-9 0-9 7-16 16-16h5v-23zm76 0v39c0 5 4 9 9 9h24c5 0 9-4 9-9 0-9-7-16-16-16h-5v-23z" fill="#a699d1"/>
+      <path d="M1137 416c18 3 29 17 32 36m-165-30c-18 0-30-9-36-22" fill="none" stroke-width="16"/>
+      <path d="M1137 416c18 3 29 17 32 36m-165-30c-18 0-30-9-36-22" fill="none" stroke="#bdb2e3" stroke-width="9"/>
+      <path d="M1159 452c-7 8-5 17 0 21l6-7 7 1 2 9c9-2 13-12 8-20-4-7-17-10-23-4z" fill="#bdb2e3"/>
+      <path d="M975 398c-1-10-8-16-17-15l1 8-5 5-8-4c-4 10 3 18 12 18 8 0 17-4 17-12z" fill="#bdb2e3"/>
+      <rect x="999" y="383" width="140" height="104" rx="34" fill="#c5b8e9"/>
+      <path d="M1005 461c5 13 16 23 31 23h68c15 0 23-8 28-23-10 8-21 12-33 12h-61c-13 0-24-4-33-12z" fill="#aea0d9" stroke="none"/>
+      <rect x="1041" y="424" width="56" height="33" rx="13" fill="#f4eefb"/>
+      <path d="M1055 441h8l5-6 5 10 5-4h5" fill="none" stroke="#7155a0" stroke-width="2.5"/>
+      <path d="M1068 303l-7-30" fill="none"/>
+      <circle cx="1059" cy="271" r="10" fill="#f3c257"/>
+      <rect x="979" y="321" width="29" height="51" rx="13" fill="#9a8ac6"/>
+      <rect x="1132" y="321" width="28" height="51" rx="13" fill="#9a8ac6"/>
+      <rect x="992" y="296" width="154" height="101" rx="38" fill="#cfc4ef"/>
+      <path d="M1005 320c6-10 15-14 26-14h70" fill="none" stroke="#eee8fa" stroke-width="4"/>
+      <rect x="1005" y="317" width="128" height="65" rx="26" fill="#37304b" stroke="none"/>
+      <path d="M1023 345q7-13 15 0m51 0q7-13 15 0m-53 11q10 11 21 0" fill="none" stroke="#bcead5" stroke-width="3.5"/>
+      <path d="M1019 357h7m77 0h7" fill="none" stroke="#f0a9bd" stroke-width="3"/>
+    </g>
+    </g>
+
+    <text x="640" y="641" text-anchor="middle" font-size="24" fill="#29233a"><tspan font-weight="800">pairpage</tspan> adds a shared editor and reader beside your agent’s chat.</text>
+    <text x="640" y="668" text-anchor="middle" font-size="21" fill="#534b61">Select text to share it. Accept or reject edits on the page.</text>
+  </g>
+</svg>

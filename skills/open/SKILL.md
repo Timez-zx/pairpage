@@ -1,6 +1,6 @@
 ---
 name: open
-description: Open pairpage to edit a local LaTeX paper with a live PDF, review edits, or read and annotate a PDF alongside the paper. Use when the user asks for pairpage (formerly texvibe) or refers to its PDF selections.
+description: Open pairpage to edit a local LaTeX paper with a live PDF, review edits, or read and annotate a PDF alongside the paper. Use when the user asks for pairpage or refers to its PDF selections.
 ---
 
 # Open pairpage

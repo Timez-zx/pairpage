@@ -499,7 +499,7 @@ def exclude_reading():
 
 
 def adopt_old_folder():
-    """pairpage was formerly called texvibe: take over the reading PDFs and notes it kept in <paper>/.texvibe/."""
+    """Move a project's old .texvibe/ folder (reading PDFs and notes) to .pairpage/."""
     new, old = os.path.dirname(READ_DIR), os.path.join(PAPER, ".texvibe")
     if not os.path.isdir(old) or os.path.lexists(new):
         return
