@@ -3,6 +3,8 @@
 
   pairpage.py open --agent AGENT [MAIN.tex]      start or reuse the editor in the background and attach it to this chat;
                                                 prints JSON with its url
+  pairpage.py stop [MAIN.tex] [--all]            stop this paper's editor, or every editor; `open` starts it again
+                                                (an editor nobody has used for 30 minutes stops on its own)
   pairpage.py serve [MAIN.tex] [--project DIR] [--review-all]
                                                 run the editor in this terminal instead; --review-all turns every
                                                 change on disk into a suggestion, for agents that can't run `mark`
@@ -25,7 +27,7 @@ sys.path.insert(0, HERE)
 import chats
 import hostapi
 import launcher
-from common import free_port, running_editors
+from common import RENAMED_REG_DIR, free_port, running_editors, stop_editor
 from context import context
 from paper import SERVE, editor_for, editors_for, exclude_locally, fail, install_hint, missing_tools, post, resolve_main
 
@@ -49,6 +51,16 @@ def open_paper(args):
     exclude_locally(paper, [os.path.join(paper, ".editor-state.json")])
     print(json.dumps({"url": f"http://localhost:{port}", "port": port, "running": state == "running", "updated": state == "updated", "log": log,
                       "paper": paper, "main": os.path.basename(main), "attached_to_chat": bool(session)}))
+
+
+def stop(args):
+    """Stop the editor for this paper, or every editor (--all), those from before the rename included."""
+    editors = running_editors() + running_editors(RENAMED_REG_DIR)
+    if not args.all:
+        main = resolve_main(args.main, os.path.realpath(args.project or os.getcwd()))
+        editors = [e for e in editors if os.path.join(e["paper"], e["main"]) == main]
+    print(json.dumps({"stopped": [{"port": e["port"], "paper": e["paper"], "main": e["main"]}
+                                  for e in editors if stop_editor(e)]}))
 
 
 def serve(args):
@@ -201,6 +213,10 @@ def main(argv=None):
             p.add_argument("--session-id")
         else:
             p.add_argument("--port", type=int)
+    p = sub.add_parser("stop")
+    p.add_argument("main", nargs="?")
+    p.add_argument("--project")
+    p.add_argument("--all", action="store_true")
     p = sub.add_parser("mark")
     p.add_argument("files", nargs="*")
     p.add_argument("--hook", action="store_true")
@@ -220,7 +236,7 @@ def main(argv=None):
     p.add_argument("--page", type=int)
     p.add_argument("--doc")
     p.add_argument("--cwd")
-    run = {"open": open_paper, "serve": serve, "mark": mark, "selection": selection, "hook": hook, "read": read, "note": note}
+    run = {"open": open_paper, "stop": stop, "serve": serve, "mark": mark, "selection": selection, "hook": hook, "read": read, "note": note}
     for agent in agents:
         for name, (add_arguments, command) in hostapi.load(agent).commands().items():
             add_arguments(sub.add_parser(name))

@@ -5,6 +5,7 @@ A watcher runs latexmk whenever a file the build reads changes on disk (saved fr
 editor, or by the agent); latexmk's exit code says whether the build failed. It checks the files the last
 build read (latexmk's .fls) and the sources every 0.4 s, and lists the whole folder every 2 s for new files.
 The page waits on /status for the next change, then reloads the PDF and picks up outside edits.
+With no request for 30 minutes (no page open, no agent asking) the editor exits; `open` starts it again.
 
 Only changes the agent marked as its own (POST /mark, from the agent's edit hook, or a write in a followed
 session log of the agent, POST /follow) become suggestions; any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
@@ -48,6 +49,8 @@ TICK, WALK_EVERY, WAIT = 0.4, 2.0, 5.0   # seconds: check watched files; list th
 disk = {"sources": {}, "pdf": 0}           # what the page shows of the disk: source mtimes, PDF mtime (the watcher keeps it)
 changed = threading.Condition()            # notified when status() would answer differently; rev counts those changes
 rev = {"n": int(time.time() * 1000)}       # starts anywhere: a page that saw another editor's rev gets an answer at once
+IDLE_EXIT = float(os.environ.get("PAIRPAGE_IDLE_EXIT") or 1800)   # seconds without a request before the editor exits
+used = {"at": time.time()}                 # the last request: an open page asks at least every WAIT seconds
 
 
 def listing():
@@ -131,6 +134,9 @@ def watch():
             build["running"] = True
             worker = threading.Thread(target=run_build, daemon=True)
             worker.start()
+        if not worker and time.time() - used["at"] > IDLE_EXIT:   # nobody has used it for a while: exit as on SIGTERM,
+            os.kill(os.getpid(), signal.SIGTERM)                  # so it hands over its state and unregisters
+            return
         snap = json.dumps(status(), sort_keys=True)
         if snap != shown:
             shown = snap
@@ -645,6 +651,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        used["at"] = time.time()
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         if u.path == "/" or READ_PAGE.match(u.path):   # the paper editor, or the reader of one PDF (/read/<id>)
@@ -746,6 +753,7 @@ class H(http.server.BaseHTTPRequestHandler):
             self.send({"error": "not found"}, code=404)
 
     def do_POST(self):
+        used["at"] = time.time()
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         if u.path == "/state":  # what the user is looking at, for the agent to read

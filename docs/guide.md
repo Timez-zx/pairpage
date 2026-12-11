@@ -45,6 +45,7 @@ Any agent that can run a command can use the core:
 
 ```bash
 python3 core/pairpage.py serve [main.tex]    # run the editor in this terminal
+python3 core/pairpage.py stop [main.tex]     # stop its editor (--all: every editor); unused for 30 min, it stops itself
 python3 core/pairpage.py mark FILE           # after the agent edits FILE: show the change as a suggestion
 python3 core/pairpage.py selection           # print what is selected, with file:line
 python3 core/pairpage.py read PAPER.pdf      # open another PDF to read with the user; prints its reader's URL

@@ -16,6 +16,8 @@ Resolve this skill directory to its physical path (follow symlinks), then locate
 
 The regular launcher prints JSON once the server answers and leaves it running. The returned `paper` directory and `main` filename identify the document. Report any missing TeX tools. The editor compiles automatically; check its build status before reporting that the preview succeeded.
 
+When the user is done with it or asks to close it, run `stop [MAIN.tex]` on the same executable (`stop --all` for every editor). An editor nobody has used for 30 minutes stops on its own; `open` starts it again.
+
 ## Work with selections
 
 In OpenCode, run `python3 "<executable>" selection --main "/path/to/paper.tex"` on each request about the current passage, figure, or selection, including after a model switch. Use the latest result. After a successful requested rewrite, run `python3 "<executable>" mark "/absolute/path/to/edited.tex"` for the files you changed so the editor can show suggestions.
