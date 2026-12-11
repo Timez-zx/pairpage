@@ -40,6 +40,8 @@ kbd { font: 11px ui-monospace, "SF Mono", Menlo, monospace; padding: 1px 5px; bo
 .btn:hover { background: var(--hover); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.small { height: 22px; padding: 0 7px; font-size: 11.5px; }
+.btn.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--border)); background: color-mix(in srgb, var(--err) 8%, var(--panel)); }
+.item .acts.armed { opacity: 1; }
 
 /* header */
 #top { height: 44px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--border); }

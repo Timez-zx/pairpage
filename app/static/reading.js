@@ -3,7 +3,7 @@
 // on the paper does; Claude marks passages with a note (texvibe.py note), shown as highlights that open a card. The paper
 // editor's Reading view lists the PDFs and opens each in its own tab. The server keeps the copies and the notes
 // (.texvibe/reading/ in the paper folder).
-const RD = { docs: [], name: null, notes: [], rev: 0, cur: null, card: null, placed: "", texted: false, loaded: false };
+const RD = { docs: [], name: null, notes: [], rev: 0, cur: null, card: null, placed: "", texted: false, loaded: false, arm: null };
 const isReadId = id => typeof id === "string" && id.startsWith("read:");
 const readingShown = () => !!READER && isReadId(PV.shown);
 const readerUrl = id => "/read/" + id;
@@ -236,6 +236,17 @@ function placeNoteCard() {   // under the note's lines; at the top of its page w
 }
 
 /* ---------------- the sidebar: the PDFs (each opens in its own tab), and in the reader its notes ---------------- */
+// A removal asks in place: the first click turns the button into "Remove …?", and a second click within 4 s does it.
+// Not confirm(): some browsers (the Claude app's Browser pane) turn native dialogs off and answer them with Cancel.
+const isArmed = key => !!RD.arm && RD.arm.key === key;
+function armed(key) {
+  clearTimeout(RD.armT);
+  if (isArmed(key)) { RD.arm = null; return true; }
+  RD.arm = { key };
+  RD.armT = setTimeout(() => { RD.arm = null; renderReading(); }, 4000);
+  renderReading();
+  return false;
+}
 function renderReading() {
   const v = $("#v-reading"); if (!v || v.hidden) return;
   let html = `<div class="vh">${READER ? "PDFS" : "READING"}<span class="act"><button class="ib" data-a="pick" title="Open a PDF">${icon("plus")}</button></span></div>`;
@@ -245,10 +256,14 @@ function renderReading() {
     const here = d.id === READER;
     html += `<div class="item rdoc ${here ? "on" : ""}" data-doc="${d.id}" title="${here ? "This PDF" : READER ? "Read it in this tab" : "Read it in a new tab"}">${icon("book")}<div class="body">
       <div class="t">${esc(d.name)}</div><div class="m">${d.notes ? plural(d.notes, "note") : "no notes"} · opened ${ago(d.added)}</div></div>
-      <span class="acts">${here ? "" : `<button class="ib" data-rm="${d.id}" title="Remove it and its notes">${icon("trash")}</button>`}</span></div>`;
+      <span class="acts ${isArmed("rm:" + d.id) ? "armed" : ""}">${here ? "" : isArmed("rm:" + d.id)
+        ? `<button class="btn small danger" data-rm="${d.id}" title="Click again to remove it and its notes">Remove?</button>`
+        : `<button class="ib" data-rm="${d.id}" title="Remove it and its notes">${icon("trash")}</button>`}</span></div>`;
   }
   if (READER && RD.notes.length) {
-    html += `<div class="vh">NOTES FROM CLAUDE<span class="act"><button class="btn small" data-a="clear" title="Remove all of Claude's notes on this PDF">Remove all</button></span></div>`;
+    html += `<div class="vh">NOTES FROM CLAUDE<span class="act">${isArmed("clear")
+      ? `<button class="btn small danger" data-a="clear" title="Click again to remove them">Remove ${plural(RD.notes.length, "note")}?</button>`
+      : `<button class="btn small" data-a="clear" title="Remove all of Claude's notes on this PDF">Remove all</button>`}</span></div>`;
     for (const nt of noteOrder()) {
       const lost = placeable() && !noteLines(nt).length;
       html += `<div class="item rnote ${RD.cur === nt.n ? "on" : ""}" data-n="${nt.n}"><span class="ndot"></span><div class="body">
@@ -263,14 +278,14 @@ $("#v-reading").addEventListener("click", async e => {
   const a = e.target.closest("[data-a]"), rm = e.target.closest("[data-rm]"), doc = e.target.closest("[data-doc]"), n = e.target.closest("[data-n]");
   if (a && a.dataset.a === "pick") return $("#rdfile").click();
   if (a && a.dataset.a === "clear") {
-    if (!confirm(`Remove all ${plural(RD.notes.length, "note")} from Claude on “${RD.name}”?`)) return;
+    if (!armed("clear")) return;
     await postJSON("/read/unnote", { id: READER, all: true }).catch(() => {});
     closeNoteCard();
     return loadReading();
   }
   if (rm) {
     const d = RD.docs.find(x => x.id === rm.dataset.rm);
-    if (!d || !confirm(`Remove “${d.name}” and its ${plural(d.notes, "note")} from Reading?`)) return;
+    if (!d || !armed("rm:" + d.id)) return;
     await postJSON("/read/remove", { id: d.id }).catch(() => {});
     return loadReading();
   }
