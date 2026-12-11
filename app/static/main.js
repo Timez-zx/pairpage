@@ -2,7 +2,8 @@
 (async () => {
   if (READER) return startReader();
   if (store.get("side", false) !== true) document.body.classList.add("noside");   // the sidebar starts hidden: ⌘B or the top-left button
-  showView(store.get("view", "files"));
+  const view = store.get("view", "files");
+  showView(document.querySelector(`.stabs [data-view="${view}"]`) ? view : "files");   // a view this version no longer has opens Files
   toggleChanges(store.get("showchg", true));
   setShare(shareOn);
   const m = await (await api("/main")).json();

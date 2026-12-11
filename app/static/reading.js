@@ -1,8 +1,8 @@
 // Reading: a PDF from elsewhere, such as a downloaded paper, read together with Claude in a page of its own, the reader
 // (/read/<id>: this page with no paper beside it, READER is its id). What you select on it reaches Claude as a selection
-// on the paper does; Claude marks passages with a note (texvibe.py note), shown as highlights that open a card. The paper
-// editor's Reading view lists the PDFs and opens each in its own tab. The server keeps the copies and the notes
-// (.texvibe/reading/ in the paper folder).
+// on the paper does; Claude marks passages with a note (texvibe.py note), shown as highlights that open a card. Its sidebar
+// lists the PDFs read in this project; a PDF dropped on the paper editor opens in a reader tab of its own. The server
+// keeps the copies and the notes (.texvibe/reading/ in the paper folder).
 const RD = { docs: [], name: null, notes: [], rev: 0, cur: null, card: null, placed: "", texted: false, loaded: false, arm: null };
 const isReadId = id => typeof id === "string" && id.startsWith("read:");
 const readingShown = () => !!READER && isReadId(PV.shown);
@@ -36,14 +36,13 @@ function shareReading() {   // which PDF, which page, what is selected: for Clau
 }
 
 /* ---------------- the server's state: the PDFs, and the reader's notes ---------------- */
-function readingStatus(r) {   // from the status poll
-  if (r && r.rev !== RD.rev) { RD.rev = r.rev; loadReading(); }
+function readingStatus(r) {   // from the status poll (the paper editor's poll too, which has nothing to show of it)
+  if (READER && r && r.rev !== RD.rev) { RD.rev = r.rev; loadReading(); }
 }
 async function loadReading() {
   let d;
-  try { d = await (await api("/read" + (READER ? "?id=" + READER : ""))).json(); } catch { return; }
+  try { d = await (await api("/read?id=" + READER)).json(); } catch { return; }
   RD.docs = d.docs || [];
-  if (!READER) return renderReading();
   const first = !RD.loaded, before = new Set(RD.notes.map(n => n.n));
   RD.loaded = true; RD.name = d.name;
   const fresh = first ? [] : (d.notes || []).filter(n => !before.has(n.n));
@@ -85,7 +84,7 @@ function readBar() {   // the reader's top bar names its PDF, where the editor n
 /* ---------------- opening a PDF: drop it, pick it, or Claude runs `texvibe.py read` ---------------- */
 function openReader(id) {   // its own tab from the paper editor; this tab from a reader
   if (READER) { location.href = readerUrl(id); return; }
-  if (!window.open(readerUrl(id), "_blank")) toast("Opened in Reading: click it there to read it");
+  if (!window.open(readerUrl(id), "_blank")) toast("The browser blocked a new tab: the reader is at " + location.origin + readerUrl(id));
 }
 async function uploadPdf(file) {
   if (!file) return;
@@ -95,7 +94,7 @@ async function uploadPdf(file) {
   try { r = await (await api("/read/upload?name=" + enc(file.name), { method: "POST", headers: { "Content-Type": "application/pdf" }, body: file })).json(); }
   catch { r = { error: "the editor did not answer" }; }
   if (r.error) return toast("Could not open it: " + r.error);
-  await loadReading();
+  if (READER) await loadReading();
   openReader(r.id);
 }
 const dropFile = e => [...(e.dataTransfer && e.dataTransfer.files || [])].find(f => /pdf/i.test(f.type) || /\.pdf$/i.test(f.name));
@@ -249,19 +248,19 @@ function armed(key) {
 }
 function renderReading() {
   const v = $("#v-reading"); if (!v || v.hidden) return;
-  let html = `<div class="vh"><span class="vl">${READER ? "PDFS" : "READING"}</span><span class="act"><button class="ib" data-a="pick" title="Open a PDF">${icon("plus")}</button>${READER
-    ? `<button class="ib" data-a="fold" title="Hide the sidebar (⌘B); the top-left button brings it back">${icon("fold")}</button>` : ""}</span></div>`;
+  let html = `<div class="vh"><span class="vl">PDFS</span><span class="act"><button class="ib" data-a="pick" title="Open a PDF">${icon("plus")}</button>
+    <button class="ib" data-a="fold" title="Hide the sidebar (⌘B); the top-left button brings it back">${icon("fold")}</button></span></div>`;
   if (!RD.docs.length) html += `<div class="empty">Read a downloaded paper with Claude, in a tab of its own: drop its PDF here, click +, or give Claude its path.
     Select a passage to ask about it; Claude can mark passages with a note.</div>`;
   for (const d of RD.docs) {
     const here = d.id === READER;
-    html += `<div class="item rdoc ${here ? "on" : ""}" data-doc="${d.id}" title="${here ? "This PDF" : READER ? "Read it in this tab" : "Read it in a new tab"}">${icon("book")}<div class="body">
+    html += `<div class="item rdoc ${here ? "on" : ""}" data-doc="${d.id}" title="${here ? "This PDF" : "Read it in this tab"}">${icon("book")}<div class="body">
       <div class="t">${esc(d.name)}</div><div class="m">${d.notes ? plural(d.notes, "note") : "no notes"} · opened ${ago(d.added)}</div></div>
       <span class="acts ${isArmed("rm:" + d.id) ? "armed" : ""}">${here ? "" : isArmed("rm:" + d.id)
         ? `<button class="btn small danger" data-rm="${d.id}" title="Click again to remove it and its notes">Remove?</button>`
         : `<button class="ib" data-rm="${d.id}" title="Remove it and its notes">${icon("trash")}</button>`}</span></div>`;
   }
-  if (READER && RD.notes.length) {
+  if (RD.notes.length) {
     html += `<div class="vh"><span class="vl">NOTES FROM CLAUDE</span><span class="act">${isArmed("clear")
       ? `<button class="btn small danger" data-a="clear" title="Click again to remove them">Remove ${plural(RD.notes.length, "note")}?</button>`
       : `<button class="btn small" data-a="clear" title="Remove all of Claude's notes on this PDF">Remove all</button>`}</span></div>`;
