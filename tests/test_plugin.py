@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -18,14 +19,46 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'core'))
 import hostapi
 from hostapi import load
-from common import free_port
+from common import free_port, stop_editor
+from paper import post as hook_post   # how the hooks reach an editor: a POST with no body
 
 
 def edited_files(agent, event):
     return load(agent).edited_files(event)
 
 
+@contextmanager
+def workspace(prefix):
+    """A temporary folder for one test: its copy of the plugin, its paper and, as XDG_CACHE_HOME=<folder>/cache, its editors.
+    Leaving it stops the editors still registered there and waits for them, then removes the folder. An editor writes its
+    handover file on the way out: a folder removed before that was "not empty", or came back holding only that file."""
+    folder = Path(tempfile.mkdtemp(prefix=prefix)).resolve()
+    try:
+        yield folder
+    finally:
+        for entry in list((folder / 'cache/pairpage/servers').glob('*.json')):
+            try:
+                stop_editor(json.loads(entry.read_text()))
+            except (OSError, ValueError):   # it exited by itself meanwhile
+                pass
+        deadline = time.monotonic() + 15    # a build outlives the editor that started it by a few seconds, and writes here
+        while folder.exists():
+            try:
+                shutil.rmtree(folder)
+            except OSError:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(.2)
+
+
 class PluginTest(unittest.TestCase):
+    def enterContext(self, manager):
+        """unittest has this since Python 3.11; pairpage runs on 3.9 too. The context is left with the cleanups:
+        after those registered later."""
+        value = manager.__enter__()
+        self.addCleanup(manager.__exit__, None, None, None)
+        return value
+
     def test_core_names_no_agent(self):
         # core/ is agent-neutral: everything specific to an agent lives in hosts/<name>/ (see core/hostapi.py).
         words = set(hostapi.names()) | {'claude', 'codex', 'opencode', 'apply_patch'}
@@ -86,8 +119,7 @@ class PluginTest(unittest.TestCase):
 
     def test_packaged_workflow(self):
         archive = subprocess.check_output([sys.executable, ROOT / 'scripts/package_plugin.py'], text=True).strip()
-        with tempfile.TemporaryDirectory(prefix='pairpage release ') as tmp:
-            folder = Path(tmp).resolve()
+        with workspace('pairpage release ') as folder:
             chat = folder / 'chat'
             chat.mkdir()
             with ZipFile(archive) as bundle:
@@ -104,9 +136,6 @@ class PluginTest(unittest.TestCase):
                 codex = pool.submit(cli, 'open', '--agent', 'codex', main)
                 claude = pool.submit(cli, 'open', '--agent', 'claude', '--session-id', 'same-id', main)
                 info, other = json.loads(codex.result()), json.loads(claude.result())
-            registry = folder / 'cache/pairpage/servers' / f"{info['port']}.json"
-            pid = json.loads(registry.read_text())['pid']
-            self.addCleanup(os.kill, pid, signal.SIGTERM)
             self.assertTrue(info['attached_to_chat'])
             self.assertNotEqual(info['running'], other['running'])
             self.assertEqual(other['url'], info['url'])
@@ -157,7 +186,8 @@ class PluginTest(unittest.TestCase):
             log = folder / 'codex/sessions/2026/12/10/rollout-2026-12-10T00-00-00-same-id.jsonl'
             log.parent.mkdir(parents=True)
             log.write_text('{"type": "session_meta"}\n')
-            api('/follow?host=codex&log=' + quote(str(log)), {})
+            # with no body, as the hook posts it: the editor reads none here, and one left unread can reset the connection
+            self.assertTrue(hook_post(info['port'], '/follow?host=codex&log=' + quote(str(log))))
             target = paper / 'sections/results.tex'
             with target.open('a') as source:
                 source.write('\n% from a shell patch\n')
@@ -194,9 +224,7 @@ class PluginTest(unittest.TestCase):
 
     def test_update_replaces_editor(self):
         """`open` after a pairpage update replaces the old editor on its port, keeping what only it knew."""
-        # entered first, so it is removed last: after the cleanups that stop the editors registered in it
-        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='pairpage update '))
-        folder = Path(tmp).resolve()
+        folder = self.enterContext(workspace('pairpage update '))
         plugin = folder / 'pairpage'
         junk = shutil.ignore_patterns('__pycache__', '*.pdf', '*.aux', '*.log', '*.fls', '*.fdb_latexmk', '*.synctex.gz', '.*')
         for part in ('core', 'hosts', 'example'):
@@ -210,7 +238,6 @@ class PluginTest(unittest.TestCase):
         def editor(port):
             return json.loads((servers / f'{port}.json').read_text())
         first = cli('open', '--agent', 'opencode', main)
-        self.addCleanup(lambda: [os.kill(json.loads(f.read_text())['pid'], signal.SIGTERM) for f in servers.glob('*.json')])
         def api(path, body=None):
             data = json.dumps(body).encode() if body is not None else None
             with urlopen(first['url'] + path, data=data, timeout=5) as response:
@@ -218,7 +245,7 @@ class PluginTest(unittest.TestCase):
         old = editor(first['port'])
         self.assertEqual(api('/main')['code'], old['code'])
         api('/status')
-        api('/mark?f=sections/intro.tex', {})
+        self.assertTrue(hook_post(first['port'], '/mark?f=sections/intro.tex'))
         self.assertEqual(api('/src?f=sections/intro.tex')['by'], 'agent')
         api('/review', {'items': [{'action': 'accept', 'file': 'sections/intro.tex', 'line': 2}]})
         self.assertTrue(cli('open', '--agent', 'opencode', main)['running'])
@@ -264,9 +291,7 @@ class PluginTest(unittest.TestCase):
 
     def test_status_waits_for_changes(self):
         """/status?since=REV waits for a change; only files the build reads (and new files) start a build."""
-        # entered first, so it is removed last: after the cleanups that stop the editors registered in it
-        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='pairpage watch '))
-        folder = Path(tmp).resolve()
+        folder = self.enterContext(workspace('pairpage watch '))
         paper = folder / 'example'
         shutil.copytree(ROOT / 'example', paper, ignore=shutil.ignore_patterns('*.pdf', '*.aux', '*.log', '*.fls', '*.fdb_latexmk', '.*'))
         (paper / 'notes.txt').write_text('not read by the build\n')
@@ -274,7 +299,6 @@ class PluginTest(unittest.TestCase):
         info = json.loads(subprocess.check_output([sys.executable, ROOT / 'core/pairpage.py', 'open', '--agent', 'opencode',
                                                    paper / 'main.tex'], env=env, cwd=folder, text=True, timeout=30))
         servers = folder / 'cache/pairpage/servers'
-        self.addCleanup(lambda: [os.kill(json.loads(f.read_text())['pid'], signal.SIGTERM) for f in servers.glob('*.json')])
         def api(path):
             with urlopen(info['url'] + path, timeout=15) as response:
                 return json.load(response)
@@ -286,6 +310,7 @@ class PluginTest(unittest.TestCase):
                     return state
                 time.sleep(.2)
             self.fail(str(state))
+        self.assertIn('sections/intro.tex', api('/status')['sources'])   # from the start, not only once the first build ends
         first = built()
         self.assertIn('sections/intro.tex', first['sources'])
         time.sleep(1)
@@ -316,13 +341,10 @@ class PluginTest(unittest.TestCase):
 
     def test_stop_and_idle_exit(self):
         """`stop` ends an editor; one nobody has used for a while ends on its own, not counting time the computer slept."""
-        # entered first, so it is removed last: after the cleanups that stop the editors registered in it
-        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='pairpage stop '))
-        folder = Path(tmp).resolve()
+        folder = self.enterContext(workspace('pairpage stop '))
         paper = folder / 'example'
         shutil.copytree(ROOT / 'example', paper, ignore=shutil.ignore_patterns('*.pdf', '*.aux', '*.log', '*.fls', '*.fdb_latexmk', '.*'))
         servers = folder / 'cache/pairpage/servers'
-        self.addCleanup(lambda: [os.kill(json.loads(f.read_text())['pid'], signal.SIGTERM) for f in servers.glob('*.json')])
         def cli(*args, **env):
             return json.loads(subprocess.check_output([sys.executable, ROOT / 'core/pairpage.py', *args], cwd=folder, text=True,
                                                       timeout=30, env=dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'), **env)))
@@ -354,11 +376,8 @@ class PluginTest(unittest.TestCase):
 
     def test_read_without_paper(self):
         """With no paper open, `read` opens the PDF in the reading library, attached to the chat; no TeX involved."""
-        # entered first, so it is removed last: after the cleanups that stop the editors registered in it
-        tmp = self.enterContext(tempfile.TemporaryDirectory(prefix='pairpage library '))
-        folder = Path(tmp).resolve()
+        folder = self.enterContext(workspace('pairpage library '))
         servers = folder / 'cache/pairpage/servers'
-        self.addCleanup(lambda: [os.kill(json.loads(f.read_text())['pid'], signal.SIGTERM) for f in servers.glob('*.json')])
         env = dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'))
         run = lambda *args, stdin=None: subprocess.check_output([sys.executable, ROOT / 'core/pairpage.py', *map(str, args)], cwd=folder,
                                                                 text=True, timeout=60, env=env, input=stdin)
