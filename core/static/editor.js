@@ -154,18 +154,18 @@ async function save(path = active, force = false) {
 }
 async function saveAll() { for (const [p, f] of files) if (isDirty(f)) await save(p); }
 
-// bring a file up to date with the disk, as minimal edits. Changes Claude marked as its own become reviewable
+// bring a file up to date with the disk, as minimal edits. Changes the agent marked as its own become reviewable
 // hunks; any other change (a git pull, another editor) loads as it is.
 async function reloadFromDisk(path, opts = {}) {
   const f = files.get(path), d = await fetchSrc(path); if (!f || !d) return;
-  if (d.by === "wait" && !opts.discard) return;   // too new to tell who wrote it: Claude's mark may still be on its way
-  const byClaude = !opts.discard && d.by !== "other";
-  const n = applyOutside(path, d.text, byClaude);
+  if (d.by === "wait" && !opts.discard) return;   // too new to tell who wrote it: the agent's mark may still be on its way
+  const byAgent = !opts.discard && d.by !== "other";
+  const n = applyOutside(path, d.text, byAgent);
   f.mtime = d.mtime; f.gen = f.doc.changeGeneration(); f.conflict = false;
   renderTabs(); renderTree(); renderBanner(); refreshDirty(); renderReview();
   if (opts.quiet) return;
   if (n) toast(`Assistant edited ${base(path)} — ${n} change${n > 1 ? "s" : ""} to review`);
-  else if (!byClaude && !opts.discard) toast(`${base(path)} changed on disk — loaded`);
+  else if (!byAgent && !opts.discard) toast(`${base(path)} changed on disk — loaded`);
 }
 
 function renderBanner() {
@@ -206,7 +206,7 @@ async function poll() {
     const keys = Object.keys(sources).sort().join("|");
     if (keys !== treeKeys) {
       treeKeys = keys; renderTree();
-      for (const p of Object.keys(sources)) if (!files.has(p)) await load(p);   // new files, e.g. added by Claude
+      for (const p of Object.keys(sources)) if (!files.has(p)) await load(p);   // new files, e.g. added by the agent
     }
     for (const [p, f] of files) {
       const disk = sources[p];
@@ -222,7 +222,7 @@ async function poll() {
   setTimeout(poll, 700);
 }
 
-/* ---------------- what you're looking at, for Claude ---------------- */
+/* ---------------- what you're looking at, for the agent ---------------- */
 let shareOn = store.get("share", true), shareT, pdfClick = null;
 function setShare(on) {
   shareOn = on; store.set("share", on);
@@ -233,7 +233,7 @@ function setShare(on) {
 }
 $("#share").onclick = () => setShare(!shareOn);
 function scheduleShare(ms = 500) { clearTimeout(shareT); shareT = setTimeout(shareState, ms); }
-// the tab in front is the one Claude hears about first (the paper editor or a reader), so say so when it comes forward
+// the tab in front is the one the agent hears about first (the paper editor or a reader), so say so when it comes forward
 addEventListener("focus", () => scheduleShare(50));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) scheduleShare(50); });
 function shareState() {

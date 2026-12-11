@@ -1,26 +1,24 @@
 """texvibe: live LaTeX editor + PDF preview in one page, for writing a paper with an AI agent.
 
 A watcher runs latexmk whenever any file in the paper folder changes on disk (saved from the page,
-from an editor, or by Claude); latexmk's exit code says whether the build failed. The page reloads
+from an editor, or by the agent); latexmk's exit code says whether the build failed. The page reloads
 the PDF and picks up outside edits.
 
-Only changes the agent marked as its own (POST /mark, from the agent's edit hook, or a patch in a followed Codex
-session log, POST /follow) become suggestions; any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
+Only changes the agent marked as its own (POST /mark, from the agent's edit hook, or a write in a followed
+session log of the agent, POST /follow) become suggestions; any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
 for agents that cannot mark their edits.
 
 usage: python3 serve.py <paper_dir> <main.tex> [port] [--review-all]   # port: $PORT, else the first free one from 5190
 """
 import atexit, collections, hashlib, http.server, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.parse
 from common import REG_DIR, free_port, tex_env, write_json
-import os as _os, sys as _sys
-_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "hosts", "codex"))
-import session_log as codex_log
+import hostapi
 
 REVIEW_ALL = "--review-all" in sys.argv
 ARGS = [a for a in sys.argv[1:] if a != "--review-all"]
 PAPER = os.path.realpath(ARGS[0])
 MAIN = ARGS[1]
-# $PORT wins: the Claude app sets it when it moves the server to another port
+# $PORT wins: an app that starts the server from a launch configuration sets it when it moves the server to another port
 PORT = int(os.environ.get("PORT") or (ARGS[2] if len(ARGS) > 2 else 0)) or free_port()
 STEM = os.path.splitext(MAIN)[0]
 PDF = os.path.join(PAPER, STEM + ".pdf")
@@ -102,13 +100,21 @@ def mark_file(p):
         marks.setdefault(os.path.relpath(p, PAPER), collections.deque(maxlen=20)).append(sha(data))
 
 
-def codex_wrote(path):
+def agent_wrote(path):
+    """An agent's session log says it wrote path (absolute): mark it if it is one of this paper's sources."""
     p = safe(os.path.relpath(os.path.realpath(path), PAPER))
     if p and os.path.isfile(p):
         mark_file(p)
 
 
-codex_log_follower = codex_log.Follower(codex_wrote)
+followers = {}  # agent -> the follower of its chats' session logs (only agents whose adapter has one)
+
+
+def follower(agent):
+    with lock:
+        if agent not in followers and agent in hostapi.names():
+            followers[agent] = hostapi.load(agent).follower(agent_wrote)
+        return followers.get(agent)
 
 
 def sources():
@@ -584,7 +590,7 @@ class H(http.server.BaseHTTPRequestHandler):
             else:
                 seen["page"] = time.time()
             self.send(status())
-        elif u.path == "/selection":  # for Claude's prompt hook: what the user has selected, if the page is open
+        elif u.path == "/selection":  # for the agent's prompt hook: what the user has selected, if the page is open
             st = read_state()
             open_, paused = time.time() - seen["page"] < 10, bool(st.get("paused"))
             with lock:  # accept/reject decisions not passed on yet; ?consume=1 marks them passed on
@@ -663,7 +669,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        if u.path == "/state":  # what the user is looking at, for Claude to read
+        if u.path == "/state":  # what the user is looking at, for the agent to read
             write_json(STATE, json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))))
             seen["state"] = time.time()
             return self.send({"ok": True})
@@ -673,9 +679,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 return self.send({"error": "no such source file"}, code=404)
             mark_file(p)
             return self.send({"ok": True})
-        if u.path == "/follow":  # a Codex chat's session log: the files its patches write become suggestions
-            if not codex_log_follower.follow(q.get("log")):
-                return self.send({"error": "not a Codex session log"}, code=400)
+        if u.path == "/follow":  # an agent's session log for a chat: the files it says the agent wrote become suggestions
+            f = follower(q.get("host"))
+            if not f or not f.follow(q.get("log")):
+                return self.send({"error": "not a session log of an agent with one"}, code=400)
             return self.send({"ok": True})
         if u.path == "/review":  # the user accepted or rejected the agent's edits, for the prompt hook to pass on
             items = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}").get("items") or []

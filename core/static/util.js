@@ -6,7 +6,7 @@ const postJSON = (p, body) => api(p, { method: "POST", headers: { "Content-Type"
 const enc = encodeURIComponent;
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const base = p => p.split("/").pop();
-// The reader: this page at /read/<id> shows one PDF from elsewhere, read with Claude, with no paper beside it (reading.js)
+// The reader: this page at /read/<id> shows one PDF from elsewhere, read with the agent, with no paper beside it (reading.js)
 const READER = (location.pathname.match(/^\/read\/([0-9a-f]{12})$/) || [])[1] || null;
 const KEY = READER ? "pe:reader:" : "pe:";   // the reader keeps its own layout: sidebar, zoom, sharing
 const store = {

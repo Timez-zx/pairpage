@@ -9,16 +9,38 @@ import tempfile
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
 from urllib.request import urlopen
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'core'))
-sys.path.insert(0, str(ROOT / 'hosts' / 'codex'))
-from agents import edited_files
+import hostapi
+from hostapi import load
+
+
+def edited_files(agent, event):
+    return load(agent).edited_files(event)
 
 
 class PluginTest(unittest.TestCase):
+    def test_core_names_no_agent(self):
+        # core/ is agent-neutral: everything specific to an agent lives in hosts/<name>/ (see core/hostapi.py).
+        words = set(hostapi.names()) | {'claude', 'codex', 'opencode', 'apply_patch'}
+        for path in sorted((ROOT / 'core').rglob('*')):
+            if path.suffix in ('.py', '.js', '.css', '.html'):
+                text = path.read_text(encoding='utf-8').lower()
+                for word in words:
+                    self.assertNotIn(word, text, f'{path.relative_to(ROOT)} names {word!r}; move it to hosts/')
+
+    def test_adapters(self):
+        self.assertEqual(hostapi.names(), ['claude', 'codex', 'opencode'])
+        for name in hostapi.names():
+            self.assertEqual(load(name).name, name)
+        self.assertEqual(load('codex').edit_tool, 'apply_patch')
+        self.assertIsNone(load('opencode').edit_tool)
+        self.assertIn('setup', load('claude').commands())
+
     def test_patch_events(self):
         event = {'tool_name': 'apply_patch', 'tool_input': {'command':
                  '*** Update File: a.tex\n*** Move to: with spaces.tex\n*** Add File: new.tex'}}
@@ -29,7 +51,7 @@ class PluginTest(unittest.TestCase):
 
     def test_codex_session_log(self):
         # A shell-run `apply_patch` fires no hook; the editor finds the write in the chat's session log instead.
-        import session_log as codex_log
+        from hosts.codex import session_log as codex_log
         with tempfile.TemporaryDirectory() as home:
             day = Path(home, 'sessions', '2026', '12', '10')
             day.mkdir(parents=True)
@@ -71,7 +93,7 @@ class PluginTest(unittest.TestCase):
             plugin = folder / 'texvibe'
             paper = plugin / 'example'
             main = paper / 'main.tex'
-            env = dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'), CODEX_THREAD_ID='same-id',
+            env = dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'), CODEX_THREAD_ID='same-id', CODEX_HOME=str(folder / 'codex'),
                        PLUGIN_ROOT=str(plugin), CLAUDE_PLUGIN_ROOT=str(plugin))
             def cli(*args):
                 return subprocess.check_output([sys.executable, plugin / 'core/texvibe.py', *args],
@@ -129,6 +151,22 @@ class PluginTest(unittest.TestCase):
                 else:
                     hook(host, 'PostToolUse', tool_name='Edit', tool_input={'file_path': str(target)})
                 self.assertEqual(api('/src?f=' + filename)['by'], 'agent')
+            # A patch Codex applies from the shell fires no hook: the editor finds it in the chat's session log.
+            log = folder / 'codex/sessions/2026/12/10/rollout-2026-12-10T00-00-00-same-id.jsonl'
+            log.parent.mkdir(parents=True)
+            log.write_text('{"type": "session_meta"}\n')
+            api('/follow?host=codex&log=' + quote(str(log)), {})
+            target = paper / 'sections/results.tex'
+            with target.open('a') as source:
+                source.write('\n% from a shell patch\n')
+            change = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {'type': 'FileChange',
+                      'status': 'completed', 'changes': {str(target): {'type': 'update', 'move_path': None}}}}}
+            with log.open('a') as session:
+                session.write(json.dumps(change) + '\n')
+            deadline = time.monotonic() + 3
+            while api('/src?f=sections/results.tex')['by'] != 'agent' and time.monotonic() < deadline:
+                time.sleep(.1)
+            self.assertEqual(api('/src?f=sections/results.tex')['by'], 'agent')
             api('/review', {'items': [{'action':'accept','file':'sections/intro.tex','line':2}]})
             for host in ('codex', 'claude'):
                 self.assertIn('accepted 1', hook(host, 'UserPromptSubmit'))

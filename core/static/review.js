@@ -1,4 +1,4 @@
-// Review: when Claude edits a file on disk (its edit hook marks the change), the change becomes a hunk you can see,
+// Review: when the agent edits a file on disk (its edit hook marks the change), the change becomes a hunk you can see,
 // accept or revert — in the source (line tint, word marks, struck-out deletions) and on the PDF.
 const H = { list: [], seq: 0, cur: null, base: null, marks: [], bar: null, card: null, announce: null };
 const hunksIn = p => H.list.filter(h => h.path === p);
@@ -43,7 +43,7 @@ function applyOutside(path, text, reviewable) {
   const ex = hunksIn(path).map(h => ({ h, r: hunkRange(h) })).filter(x => x.r);
   if (!hs.length) return 0;
   const run = () => { for (let k = hs.length - 1; k >= 0; k--) replaceLines(doc, hs[k].o0, hs[k].o1, B.slice(hs[k].n0, hs[k].n1)); };
-  if (!reviewable) {   // not Claude's: pending edits it touches give way to it, the others stay to review
+  if (!reviewable) {   // not the agent's: pending edits it touches give way to it, the others stay to review
     ex.filter(x => hs.some(n => n.o0 <= x.r[1] && x.r[0] <= n.o1)).forEach(x => dropHunk(x.h));
     path === active ? ed.operation(run) : run();
     afterHunksChanged(); return 0;
@@ -70,14 +70,14 @@ function applyOutside(path, text, reviewable) {
     const last = nws[nws.length - 1], b1 = c.b - last.o1 + last.n1;
     const time = exs.length ? Math.min(...exs.map(E => E.h.time)) : Date.now();
     exs.forEach(E => dropHunk(E.h));
-    if (sameArr(orig, B.slice(b0, b1))) continue;            // Claude put the text back as it was
+    if (sameArr(orig, B.slice(b0, b1))) continue;            // the agent put the text back as it was
     const nh = makeHunk(path, orig, b0, b1, time, sources[path] || Date.now() / 1000);
     H.list.push(nh); made++;
     if (!H.card && !H.announce) H.announce = nh;              // its card opens on the PDF once the PDF catches up
   }
   H.list.sort((p, q) => p.path === q.path ? (hunkRange(p) || [0])[0] - (hunkRange(q) || [0])[0] : p.path.localeCompare(q.path));
   afterHunksChanged();
-  if (made && PV.src) paperForClaude();   // Claude's edit shows on the paper, not on History's diff PDF
+  if (made && PV.src) paperForAgent();   // the agent's edit shows on the paper, not on History's diff PDF
   return made;
 }
 
@@ -190,7 +190,7 @@ ed.on("cursorActivity", () => { const h = hunkAt(active, ed.getCursor().line) ||
 ed.on("gutterClick", (cm, line, g) => { if (g === "chg-gutter") { const h = hunkAt(active, line); if (h) focusHunk(h); } });
 
 /* ---------------- accept / revert / navigate ---------------- */
-// tell the server what the user decided, so Claude hears it with the next message
+// tell the server what the user decided, so the agent hears it with the next message
 function reviewItem(h, action) {
   const r = hunkRange(h);
   return { action, file: h.path, line: r ? r[0] + 1 : null, old: h.old.join("\n"), now: h.kind === "del" ? "" : hunkLines(h).join("\n") };
@@ -336,7 +336,7 @@ function restoreHunks() {
 }
 
 /* ---------------- the same changes on the PDF ---------------- */
-// PDF words from before Claude's edits; diffed against the current PDF and kept only where SyncTeX puts the hunks
+// PDF words from before the agent's edits; diffed against the current PDF and kept only where SyncTeX puts the hunks
 function setPdfBase(srcMtime) {
   if (!PV.liveWords) { H.base = null; return; }
   H.base = PV.wordsMtime && srcMtime && PV.wordsMtime >= srcMtime ? PV.prevWords : PV.liveWords;
@@ -377,7 +377,7 @@ async function computePdfChanges() {
   for (const h of H.list) if (!marks.some(m => m.h === h)) for (const g of regions.filter(g => g.h === h)) marks.push({ kind: "box", page: g.page, x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1, h });
   H.marks = mergeMarks(marks);
   renderChangeMarks();
-  const a = H.announce;   // Claude's new edit: show it on the PDF with its card
+  const a = H.announce;   // the agent's new edit: show it on the PDF with its card
   if (a && H.list.includes(a)) { H.announce = null; H.marks.some(m => m.h === a) ? showChangeOnPdf(a) : focusHunk(a, { noFocus: true }); }
 }
 function mergeMarks(ms) {   // join neighbouring inserted words on one line into one rectangle
@@ -404,7 +404,7 @@ function showChangeOnPdf(h, noScroll) {
 }
 
 /* ---------------- suggestion card on the PDF: old and new text, Accept / Reject ---------------- */
-// Opens under the change when Claude's edit lands, or when you click a change on the PDF. The file already
+// Opens under the change when the agent's edit lands, or when you click a change on the PDF. The file already
 // holds the new text (so the PDF shows it); Reject puts the old text back.
 const CARD_W = 400;
 function openCard(h) {

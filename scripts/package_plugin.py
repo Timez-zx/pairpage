@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
     'LICENSE', 'README.md', '.agents/plugins/marketplace.json',
     '.claude-plugin/*.json', '.codex-plugin/plugin.json', 'hosts/*/hooks.json',
-    'hosts/*/*.py', 'skills/open/SKILL.md', 'core/*.py', 'core/editor.html',
+    'hosts/*.py', 'hosts/*/*.py', 'skills/open/SKILL.md', 'core/*.py', 'core/editor.html',
     'core/tex.gitattributes', 'core/static/*.js', 'core/static/*.css',
     'example/main.tex', 'example/refs.bib', 'example/sections/intro.tex',
     'example/sections/method.tex', 'example/sections/results.tex',

@@ -1,6 +1,6 @@
 // Reading: a PDF from elsewhere, such as a downloaded paper, read together with your assistant in a page of its own, the reader
-// (/read/<id>: this page with no paper beside it, READER is its id). What you select on it reaches Claude as a selection
-// on the paper does; Claude marks passages with a note (texvibe.py note), shown as highlights that open a card. Its sidebar
+// (/read/<id>: this page with no paper beside it, READER is its id). What you select on it reaches the agent as a selection
+// on the paper does; the agent marks passages with a note (texvibe.py note), shown as highlights that open a card. Its sidebar
 // lists the PDFs read in this project; a PDF dropped on the paper editor opens in a reader tab of its own. The server
 // keeps the copies and the notes (.texvibe/reading/ in the paper folder).
 const RD = { docs: [], name: null, notes: [], rev: 0, cur: null, card: null, placed: "", texted: false, loaded: false, arm: null };
@@ -30,7 +30,7 @@ async function readerPoll() {   // also tells the server this reader is open
   try { readingStatus((await (await api("/status?read=" + READER)).json()).reading); } catch {}
   setTimeout(readerPoll, 700);
 }
-function shareReading() {   // which PDF, which page, what is selected: for Claude's prompt hook
+function shareReading() {   // which PDF, which page, what is selected: for the agent's prompt hook
   postJSON("/read/state", shareOn ? { id: READER, page: PV.pages.length ? currentPage() : null, pages: PV.pages.length, selection: selShare() }
                                   : { id: READER, paused: true }).catch(() => {});
 }
@@ -51,17 +51,17 @@ async function loadReading() {
   RD.notes = (d.notes || []).map(n => { const o = old.get(n.n); return o && o.quote === n.quote ? Object.assign(o, n) : n; });
   if (!RD.notes.some(n => n.n === RD.cur)) RD.cur = null;
   renderReading(); drawNotes(); placeNoteCard(); readBar();
-  if (fresh.length && readingShown()) {   // Claude just marked something: say so, and show the first new one
+  if (fresh.length && readingShown()) {   // the agent just marked something: say so, and show the first new one
     toast(fresh.length === 1 ? "The assistant marked a passage" : `The assistant marked ${fresh.length} passages`);
     focusNote(fresh[0].n, { noCard: true });
   }
 }
-function readShown() {   // the PDF is up, with its words: place the notes, and save its text once for Claude to read
+function readShown() {   // the PDF is up, with its words: place the notes, and save its text once for the agent to read
   drawNotes(); readBar();
   if (RD.card) placeNoteCard();
   if (!RD.texted) { RD.texted = true; postJSON("/read/text", { id: READER, text: pdfText() }).catch(() => {}); }
 }
-function pdfText() {   // the PDF's words as printed lines, page by page: what Claude reads and quotes from
+function pdfText() {   // the PDF's words as printed lines, page by page: what the agent reads and quotes from
   const out = [];
   let page = 0, line = [], prev = null;
   const flush = () => { if (line.length) out.push(line.join(" ")); line = []; };
@@ -81,7 +81,7 @@ function readBar() {   // the reader's top bar names its PDF, where the editor n
   document.title = RD.name + " — reading";
 }
 
-/* ---------------- opening a PDF: drop it, pick it, or Claude runs `texvibe.py read` ---------------- */
+/* ---------------- opening a PDF: drop it, pick it, or the agent runs `texvibe.py read` ---------------- */
 function openReader(id) {   // its own tab from the paper editor; this tab from a reader
   if (READER) { location.href = readerUrl(id); return; }
   if (!window.open(readerUrl(id), "_blank")) toast("The browser blocked a new tab: the reader is at " + location.origin + readerUrl(id));
@@ -107,7 +107,7 @@ for (const t of [$("#pdfpane"), $("#side")]) {
 
 /* ---------------- notes on the PDF ---------------- */
 // where a note's quoted words are printed: [first, last] word, or null. Runs of a few words of the quote vote for where it
-// starts (as History finds a change); a page Claude gave breaks ties between places.
+// starts (as History finds a change); a page the agent gave breaks ties between places.
 function quoteSpan(seq, page) {
   const { out, at } = pdfStream(), k = seq.length >= 5 ? 4 : Math.min(seq.length, 3);
   if (!k) return null;
@@ -141,7 +141,7 @@ function noteLines(nt) {   // the note's lines on the PDF on screen, as rectangl
   return out;
 }
 const placeable = () => readingShown() && PV.wordsOf === PV.shown && PV.words;
-function noteOrder() {   // the notes in reading order: by where they are found, else by the page Claude gave
+function noteOrder() {   // the notes in reading order: by where they are found, else by the page the agent gave
   const key = nt => { const ls = placeable() ? noteLines(nt) : []; return ls.length ? ls[0].page * 1e4 + ls[0].y0 + (ls[0].x0 > PV.pages[ls[0].page - 1].w / 2 ? 5000 : 0) : (nt.page || 999) * 1e4 + 9999; };
   return [...RD.notes].sort((a, b) => key(a) - key(b) || a.n - b.n);
 }
@@ -236,7 +236,7 @@ function placeNoteCard() {   // under the note's lines; at the top of its page w
 
 /* ---------------- the sidebar: the PDFs (each opens in its own tab), and in the reader its notes ---------------- */
 // A removal asks in place: the first click turns the button into "Remove …?", and a second click within 4 s does it.
-// Not confirm(): some browsers (the Claude app's Browser pane) turn native dialogs off and answer them with Cancel.
+// Not confirm(): some browsers (an agent app's browser pane) turn native dialogs off and answer them with Cancel.
 const isArmed = key => !!RD.arm && RD.arm.key === key;
 function armed(key) {
   clearTimeout(RD.armT);

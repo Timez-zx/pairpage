@@ -21,7 +21,7 @@ Start `opencode` in the paper project and ask “Use texvibe to open paper.tex�
 
 ```sh
 codex plugin marketplace add .
-codex plugin add texvibe@texvibe-local
+codex plugin add texvibe@texvibe
 ```
 
 Review the two texvibe hooks in **Settings → Hooks** or `/hooks` in the CLI. In a new local chat, ask “Use texvibe to open paper.tex”.
@@ -59,8 +59,8 @@ To try it, open `example/main.tex`.
 ## How it works
 
 - **`core/serve.py`** serves the page and rebuilds with latexmk whenever a file changes. It also answers SyncTeX lookups and registers itself in `~/.cache/texvibe/servers/`.
-- **Host integration** lives in `.codex-plugin/` and `hosts/codex/hooks.json` for Codex, and `.claude-plugin/` and `hosts/claude/hooks.json` for Claude Code. Both run `core/texvibe.py` and load `skills/open/`.
-- **Suggestions** use one marking command. `core/agents.py` extracts successful file writes from Codex patch results and file paths from Claude edit events. The editor checks the resulting file version before presenting the edit.
+- **Layout:** `core/` is the editor and its CLI, `core/texvibe.py`, and names no agent; a test keeps it that way. Everything specific to one agent is in `hosts/<agent>/`: an `adapter.py` (the interface is in `core/hostapi.py`) and, for agents with hooks, its `hooks.json`. The plugin manifests stay where each client looks for them: `.claude-plugin/` for Claude Code; `.codex-plugin/` and `.agents/plugins/` for Codex. All three agents share `skills/open/`.
+- **Suggestions:** an edit hook runs `texvibe.py mark --hook --agent AGENT`; the agent's adapter reads the files it wrote from the hook's event (Edit and Write for Claude Code, `apply_patch` for Codex). Codex fires no hook for `apply_patch` run as a shell command, so the editor also follows each Codex chat's session log (`hosts/codex/session_log.py`) and marks the files its patches wrote. The editor checks the resulting file version before presenting the edit.
 - **Chat context** includes selections, build errors and review decisions. Each client binds a chat to its last explicitly opened paper, including papers outside the working directory. Unbound legacy sessions use project-directory discovery. Each chat receives its own review updates.
 - **History:** read-only `git log`, `git reflog` and `git show` in the paper folder; the section names come from git's TeX hunk headers (`core/tex.gitattributes`). Each change is placed in the current text by diffing the commit's version against it; a change whose lines were rewritten later says so. The typeset changes come from `latexdiff --flatten` run on the two versions in a temporary folder, built with latexmk and kept per range, so a range opens instantly the second time.
 - **Reading:** `texvibe.py read PAPER.pdf` copies a PDF in and prints its reader's URL, `/read/<id>`. The reader saves the PDF's text, page by page, for the assistant to read, and tells the server what is selected; the prompt hook passes that on, and says which tab, the paper or the reader, the user used last. `texvibe.py note` adds a note; the reader finds the quoted words in the PDF's text and highlights them.

@@ -2,7 +2,7 @@
 // or "To now" on a commit, and each picked commit opens under its row with its own changes, by section. Only the picked
 // commits' changes are marked on the PDF, in each author's color; each opens as a before/after card.
 const HI = { data: null, sel: null, diffs: new Map(), items: [], marks: [], cur: null, card: null, cleared: false, folded: new Set() };
-const WHO = ["#2f6fde", "#d97706", "#8250df", "#c2417a", "#0e7490", "#8a6d3b"];   // never green or red: those are Claude's edits and the diff
+const WHO = ["#2f6fde", "#d97706", "#8250df", "#c2417a", "#0e7490", "#8a6d3b"];   // never green or red: those are the agent's edits and the diff
 const whoColor = name => { const a = (HI.data && HI.data.authors) || [], i = a.indexOf(name); return name ? WHO[(i < 0 ? a.length : i) % WHO.length] : "var(--faint)"; };
 const wdot = name => `<span class="wdot" style="--who:${whoColor(name)}"></span>`;
 const histOn = () => !$("#v-history").hidden && !!HI.sel;
@@ -299,7 +299,7 @@ async function focusHist(it, opts = {}) {
   openHistCard(it);
 }
 function openHistCard(it) {
-  if (typeof closeCard === "function") closeCard();   // one card at a time: Claude's suggestion card gives way
+  if (typeof closeCard === "function") closeCard();   // one card at a time: the agent's suggestion card gives way
   if (!HI.card) {
     const e = el("div", "sugg hist");
     e.addEventListener("mousedown", ev => { if (ev.target.closest("button, a")) ev.preventDefault(); });
@@ -387,7 +387,7 @@ function diffShown() {   // the diff PDF is up: back to the change you were on
 function diffBar(state, w) {
   const b = $("#diffbar"); b.hidden = !state; if (!state) return;
   b.className = state + (HI.card ? " carded" : "");
-  const name = w ? esc(w.label) : "";   // (no range when the paper is shown for Claude)
+  const name = w ? esc(w.label) : "";   // (no range when the paper is shown for the agent)
   b.innerHTML = state === "building" ? `<span class="spin"></span>Typesetting the changes in ${name}…`
     : state === "on" ? `<span class="t" title="Typeset into the PDF by latexdiff: removed words struck through, new ones underlined. Click a change for its card. Pages differ from the paper.">Changes in ${name}</span><a data-a="close" title="Back to the paper">${icon("x")}</a>`
     : state === "error" ? `Could not typeset the changes${HI.diffMsg ? ": " + esc(HI.diffMsg) : ""}<span class="m">· showing where they are on the paper</span><a data-a="retry">Try again</a>`
@@ -397,7 +397,7 @@ $("#diffbar").onclick = e => {
   const a = e.target.closest("[data-a]"); if (!a) return;
   ({ close: clearHistory, retry: () => { HI.diffErr = null; syncHistPdf(); }, back: () => { HI.force = false; syncHistPdf(); } })[a.dataset.a]();
 };
-function paperForClaude() { HI.force = true; syncHistPdf(); }   // Claude's new edit needs the paper for its card
+function paperForAgent() { HI.force = true; syncHistPdf(); }   // the agent's new edit needs the paper for its card
 
 // find a change in the diff PDF by its words: its old and new words are both printed there
 let streamV = null, stream = null;   // (cached per word list: a new PDF's words come in after the PDF itself)

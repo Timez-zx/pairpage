@@ -23,7 +23,7 @@ async function loadPdf() {
     const words = await extractWords(pdf);
     if (PV.pdf !== pdf) return;
     PV.wordsOf = PV.shown;   // whose words these are (the PDF is on screen before its words are read)
-    if (src) PV.words = words;   // the paper's words stay the baseline for Claude's edits
+    if (src) PV.words = words;   // the paper's words stay the baseline for the agent's edits
     else { PV.prevWords = PV.liveWords; PV.liveWords = PV.words = words; PV.wordsMtime = mt; }
     PV.range = pageRanges(words); clearSel();
     computePdfChanges(); computeHistMarks(); drawNotes();
@@ -259,7 +259,7 @@ $("#cnext").onclick = () => gotoHunk(1);
 
 /* ---------------- drag: select text, box an area, pan, area zoom ---------------- */
 // Plain drag over text selects words (reading order); plain drag on blank space boxes an area. Either one
-// shows up in Claude's prompt (prompt_context.py); ⌘C copies. Shift+drag zooms, Space+drag pans.
+// shows up in the agent's prompt (core/context.py); ⌘C copies. Shift+drag zooms, Space+drag pans.
 let drag = null, pan = null, dragged = false;
 const zb = $("#zoombox"), sb = $("#selbox");
 viewer.addEventListener("mousedown", e => {
@@ -371,7 +371,7 @@ function renderSel() {
     p.sel.appendChild(e);
   }
 }
-async function locateSel() {   // the source lines of the selection, for the shared state (and Claude's prompt hook)
+async function locateSel() {   // the source lines of the selection, for the shared state (and the agent's prompt hook)
   const s = SEL; if (!s || PV.shown) return;   // another PDF is on screen (History's changes, or one opened for reading): no source lines
   let a, b;
   if (s.rect) a = b = await sourceAt(s.page, (s.rect[0] + s.rect[2]) / 2, (s.rect[1] + s.rect[3]) / 2, -1);
@@ -546,7 +546,7 @@ function marginBars(marks, layer, shift, gap, make) {
   }
 }
 function renderChangeMarks() {
-  // The PDF shows where each of Claude's edits is, not what changed (the card does).
+  // The PDF shows where each of the agent's edits is, not what changed (the card does).
   marginBars(H.marks.map(m => ({ ...m, key: m.h.id })), "chg", 0, null, b => {
     const e = document.createElement("div");
     e.className = "pbar" + (H.cur === b.m.h ? " cur" : "");

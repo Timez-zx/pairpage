@@ -170,7 +170,7 @@ body.hidechg .chg-layer { display: none; }
 #loupe::after { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; border: 1.5px solid rgba(47,111,222,.7); }
 
 
-/* source review: Claude's edits */
+/* source review: the agent's edits */
 .chg-gutter { width: 6px; }
 .chg-mark { width: 4px; height: 100%; min-height: 18px; margin-left: 1px; border-radius: 2px; background: var(--add); cursor: pointer; }
 .chg-mark.mod { background: var(--answered); }
@@ -262,7 +262,6 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 .dwt del, .near del { color: var(--del); background: var(--del-soft); text-decoration: line-through; border-radius: 2px; }
 .dwt ins { color: var(--add); background: var(--add-soft); text-decoration: none; border-radius: 2px; }
 .item .t.sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
-.item .t.sub.claude { color: var(--answered); }
 .pchg, .pdel, .pbar { pointer-events: auto; cursor: pointer; }
 .pbar { position: absolute; }
 .pbar::after { content: ""; position: absolute; top: 0; bottom: 0; right: 1px; width: 3px; border-radius: 2px; background: var(--add); opacity: .7; }
@@ -380,7 +379,7 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--accent)
 #diffbar a .i { width: 14px; height: 14px; color: var(--muted); }
 #diffbar.error { color: var(--warn); }
 
-/* Reading: a downloaded paper read with Claude; Claude's notes are highlights in its own orange */
+/* Reading: a downloaded paper read with the agent; its notes are highlights in their own orange */
 :root { --note: #d97757; }
 /* the reader (/read/<id>): one PDF, no paper. The top bar names the PDF; the sidebar holds the PDFs and the notes */
 #rtitle { display: none; }
@@ -403,6 +402,6 @@ body.reading #rtitle { display: flex; align-items: center; gap: 7px; min-width: 
 .sugg.note .sf .q { color: var(--faint); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .item.rdoc > .i { width: 16px; height: 16px; color: var(--note); flex: none; margin-top: 1px; }
 .item.rnote .t { -webkit-line-clamp: 3; }
-#pdfpane.dropping::after { content: "Drop the PDF to read it with Claude"; position: absolute; inset: 8px; z-index: 30; pointer-events: none;
+#pdfpane.dropping::after { content: "Drop the PDF to read it with your assistant"; position: absolute; inset: 8px; z-index: 30; pointer-events: none;
   display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: 12px; font-size: 14px; color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, transparent); }
