@@ -1,4 +1,5 @@
 __pycache__/
+/dist/
 *.pyc
 .DS_Store
 .editor-state.json
@@ -12,3 +13,4 @@ example/*.log
 example/*.out
 example/*.pdf
 example/*.synctex.gz
+.latex-codex/

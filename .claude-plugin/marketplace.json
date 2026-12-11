@@ -1,11 +1,12 @@
 {
   "name": "texvibe",
   "owner": { "name": "Timez-zx" },
+  "metadata": { "description": "Local LaTeX editing and PDF annotation with texvibe." },
   "plugins": [
     {
       "name": "texvibe",
       "source": "./",
-      "description": "Write a LaTeX paper with Claude: live PDF preview, select text to ask about it, accept or reject each edit."
+      "description": "Read and annotate PDFs and review LaTeX edits alongside your chat."
     }
   ]
 }

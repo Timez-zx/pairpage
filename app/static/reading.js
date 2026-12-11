@@ -1,4 +1,4 @@
-// Reading: a PDF from elsewhere, such as a downloaded paper, read together with Claude in a page of its own, the reader
+// Reading: a PDF from elsewhere, such as a downloaded paper, read together with your assistant in a page of its own, the reader
 // (/read/<id>: this page with no paper beside it, READER is its id). What you select on it reaches Claude as a selection
 // on the paper does; Claude marks passages with a note (texvibe.py note), shown as highlights that open a card. Its sidebar
 // lists the PDFs read in this project; a PDF dropped on the paper editor opens in a reader tab of its own. The server
@@ -52,7 +52,7 @@ async function loadReading() {
   if (!RD.notes.some(n => n.n === RD.cur)) RD.cur = null;
   renderReading(); drawNotes(); placeNoteCard(); readBar();
   if (fresh.length && readingShown()) {   // Claude just marked something: say so, and show the first new one
-    toast(fresh.length === 1 ? "Claude marked a passage" : `Claude marked ${fresh.length} passages`);
+    toast(fresh.length === 1 ? "The assistant marked a passage" : `The assistant marked ${fresh.length} passages`);
     focusNote(fresh[0].n, { noCard: true });
   }
 }
@@ -76,8 +76,8 @@ function pdfText() {   // the PDF's words as printed lines, page by page: what C
 function readBar() {   // the reader's top bar names its PDF, where the editor names the paper
   if (!READER || !RD.name) return;
   const n = RD.notes.length;
-  $("#rtitle").innerHTML = `${icon("book")}<span class="t" title="A PDF you are reading with Claude: select a passage and ask about it; Claude can mark passages with a note">${esc(RD.name)}</span>`
-    + `<small>${n ? `${plural(n, "note")} from Claude` : "no notes yet"}</small>`;
+  $("#rtitle").innerHTML = `${icon("book")}<span class="t" title="A PDF you are reading with your assistant: select a passage and ask about it; Your assistant can mark passages with a note">${esc(RD.name)}</span>`
+    + `<small>${n ? `${plural(n, "note")} from your assistant` : "no notes yet"}</small>`;
   document.title = RD.name + " — reading";
 }
 
@@ -218,7 +218,7 @@ function placeNoteCard() {   // under the note's lines; at the top of its page w
   else { pg = nt.page || currentPage(); x0 = 30; y0 = y1 = 24; }
   const p = PV.pages[pg - 1]; if (!p) return c.el.remove();
   const L = noteOrder(), i = L.indexOf(nt);
-  c.el.innerHTML = `<div class="sh"><span class="ndot"></span><b>Claude</b><span class="grow">page ${pg}${ls.length ? "" : " · these words were not found on the page"}</span>
+  c.el.innerHTML = `<div class="sh"><span class="ndot"></span><b>Assistant</b><span class="grow">page ${pg}${ls.length ? "" : " · these words were not found on the page"}</span>
     ${L.length > 1 ? `<span class="pos">${i + 1}/${L.length}</span><button class="ib" data-a="prev" title="Previous note ([)">${icon("up")}</button><button class="ib" data-a="next" title="Next note (])">${icon("down")}</button>` : ""}
     <button class="ib" data-a="close" title="Close (Esc)">${icon("x")}</button></div>
     <div class="nb">${esc(nt.note || "(no note)")}</div>
@@ -250,8 +250,8 @@ function renderReading() {
   const v = $("#v-reading"); if (!v || v.hidden) return;
   let html = `<div class="vh"><span class="vl">PDFS</span><span class="act"><button class="ib" data-a="pick" title="Open a PDF">${icon("plus")}</button>
     <button class="ib" data-a="fold" title="Hide the sidebar (⌘B); the top-left button brings it back">${icon("fold")}</button></span></div>`;
-  if (!RD.docs.length) html += `<div class="empty">Read a downloaded paper with Claude, in a tab of its own: drop its PDF here, click +, or give Claude its path.
-    Select a passage to ask about it; Claude can mark passages with a note.</div>`;
+  if (!RD.docs.length) html += `<div class="empty">Read a downloaded paper with your assistant, in a tab of its own: drop its PDF here, click +, or give its path in chat.
+    Select a passage to ask about it; your assistant can mark passages with a note.</div>`;
   for (const d of RD.docs) {
     const here = d.id === READER;
     html += `<div class="item rdoc ${here ? "on" : ""}" data-doc="${d.id}" title="${here ? "This PDF" : "Read it in this tab"}">${icon("book")}<div class="body">
@@ -261,9 +261,9 @@ function renderReading() {
         : `<button class="ib" data-rm="${d.id}" title="Remove it and its notes">${icon("trash")}</button>`}</span></div>`;
   }
   if (RD.notes.length) {
-    html += `<div class="vh"><span class="vl">NOTES FROM CLAUDE</span><span class="act">${isArmed("clear")
+    html += `<div class="vh"><span class="vl">READING NOTES</span><span class="act">${isArmed("clear")
       ? `<button class="btn small danger" data-a="clear" title="Click again to remove them">Remove ${plural(RD.notes.length, "note")}?</button>`
-      : `<button class="btn small" data-a="clear" title="Remove all of Claude's notes on this PDF">Remove all</button>`}</span></div>`;
+      : `<button class="btn small" data-a="clear" title="Remove all notes on this PDF">Remove all</button>`}</span></div>`;
     for (const nt of noteOrder()) {
       const lost = placeable() && !noteLines(nt).length;
       html += `<div class="item rnote ${RD.cur === nt.n ? "on" : ""}" data-n="${nt.n}"><span class="ndot"></span><div class="body">

@@ -16,7 +16,7 @@
   <div id="title">Paper</div>
   <div id="rtitle"></div>
   <div class="spacer"></div>
-  <button id="revpill" class="pill rev" hidden title="Review Claude's edits (⌥] next)"></button>
+  <button id="revpill" class="pill rev" hidden title="Review suggested edits (⌥] next)"></button>
   <div id="build" class="pill"><span class="spin"></span>Starting…</div>
   <button class="ib" id="share"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <button id="savebtn" title="Save all (⇧⌘S) · save this file (⌘S)" disabled>Saved</button>
@@ -67,10 +67,10 @@
         <button class="ib" id="hclose" title="Stop showing these changes"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
       <div id="chgnav" hidden>
-        <button class="ib" id="cprev" title="Previous edit by Claude ([)"><svg class="i" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+        <button class="ib" id="cprev" title="Previous suggested edit ([)"><svg class="i" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
         <span id="chglabel"></span>
-        <button class="ib" id="cnext" title="Next edit by Claude (])"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
-        <button class="ib on" id="tchg" title="Show Claude's edits on the PDF (H)"><svg class="i" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg></button>
+        <button class="ib" id="cnext" title="Next suggested edit (])"><svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <button class="ib on" id="tchg" title="Show suggested edits on the PDF (H)"><svg class="i" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg></button>
       </div>
     </div>
     <div id="diffbar" hidden></div>
@@ -86,7 +86,7 @@
   <div><span>Complete \cite, \ref, \begin</span><kbd>⌃Space</kbd></div>
   <div><span>Go to label / citation / file</span><span><kbd>⌘</kbd>+click</span></div>
   <div><span>Show this line in the PDF</span><kbd>⌘↩</kbd></div>
-  <h4>REVIEWING CLAUDE'S EDITS</h4>
+  <h4>REVIEWING SUGGESTED EDITS</h4>
   <div><span>Next / previous edit</span><span><kbd>⌥]</kbd> <kbd>⌥[</kbd></span></div>
   <div><span>Accept / reject this edit</span><span><kbd>⌥↩</kbd> <kbd>⇧⌥⌫</kbd></span></div>
   <div><span>Show the full diff</span><kbd>⌥D</kbd></div>
@@ -98,11 +98,11 @@
   <div><span>Magnifier</span><span>hold <kbd>⌥</kbd></span></div>
   <div><span>Pan</span><span>hold <kbd>Space</kbd>+drag</span></div>
   <div><span>Copy PDF text</span><span>drag, then <kbd>⌘C</kbd></span></div>
-  <div><span>Ask Claude about a passage</span><span>select it, then write in chat</span></div>
+  <div><span>Ask about a passage in chat</span><span>select it, then write in chat</span></div>
   <div><span>Jump to the source line</span><span>double-click</span></div>
-  <h4>READING A PAPER WITH CLAUDE</h4>
+  <h4>READING A PAPER</h4>
   <div><span>Read a downloaded paper in its own tab</span><span>drop its PDF on the PDF</span></div>
-  <div><span>Next / previous note from Claude</span><span><kbd>]</kbd> <kbd>[</kbd></span></div>
+  <div><span>Next / previous reading note</span><span><kbd>]</kbd> <kbd>[</kbd></span></div>
 </div>
 <div id="pal"><div class="box"><input id="palin" placeholder="Open a file…" autocomplete="off" spellcheck="false"><div id="pallist"></div></div></div>
 <div id="zoombox"></div>

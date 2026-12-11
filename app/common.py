@@ -1,5 +1,5 @@
 """Shared by serve.py and texvibe.py: where running editors register, the TeX search path, free ports."""
-import glob, json, os, socket, tempfile
+import errno, glob, json, os, socket, tempfile
 
 # Each running editor writes <port>.json here so prompt hooks can find the editor for their project.
 REG_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "texvibe", "servers")
@@ -19,8 +19,10 @@ def port_free(port):
         try:
             s.bind(("127.0.0.1", port))
             return True
-        except OSError:
-            return False
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE:
+                return False
+            raise
 
 
 def free_port(avoid=()):

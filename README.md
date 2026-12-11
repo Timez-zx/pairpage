@@ -1,34 +1,47 @@
 # texvibe
 
-Write a LaTeX paper with Claude Code. The source and a live PDF sit side by side. Select text on the PDF and ask Claude about it in chat. Every edit Claude makes shows up as a suggestion, with the old and new text, that you accept or reject.
+Write a LaTeX paper with OpenCode, Claude Code or Codex. The source and a live PDF sit side by side. Select text on the PDF and ask the agent about it in chat. Review suggested edits and accept or reject them.
 
 ## Install
 
-In Claude Code, at the prompt:
+All three clients use the same editor and `open` skill. Run the commands for your client from the checkout or the extracted release folder and keep the folder available.
 
+**OpenCode**
+
+Link the skill into OpenCode's skill directory once:
+
+```sh
+mkdir -p ~/.config/opencode/skills
+ln -s "$PWD/skills/open" ~/.config/opencode/skills/
 ```
-/plugin install texvibe --marketplace Timez-zx/texvibe
+
+Start `opencode` in the paper project and ask “Use texvibe to open paper.tex”. Open the returned URL, select a passage, and ask about it in the same chat. The skill reads the live selection on demand. Use `/connect` to add a provider and `/models` to switch models. Keep the paper URL and chat open when switching.
+
+**Codex**
+
+```sh
+codex plugin marketplace add .
+codex plugin add texvibe@texvibe-local
 ```
 
-From a shell:
+Review the two texvibe hooks in **Settings → Hooks** or `/hooks` in the CLI. In a new local chat, ask “Use texvibe to open paper.tex”.
 
-```bash
-claude plugin install texvibe --marketplace Timez-zx/texvibe
+**Claude Code**
+
+```sh
+claude plugin marketplace add .
+claude plugin install texvibe@texvibe
 ```
 
-In the Claude desktop app: click + next to the prompt box, then Plugins, Add marketplace `Timez-zx/texvibe`, then add texvibe.
-
-Use texvibe in a session on your own computer. Remote (SSH) sessions are not supported, because Claude cannot open the editor in the Browser pane there.
+Start a new local session or reload plugins and run `/texvibe:open`. For a development session, run `claude --plugin-dir /absolute/path/to/texvibe`. Claude Desktop can also start the editor with its native preview configuration.
 
 ## Use
 
-In your paper's project, type `/texvibe:open`, or ask Claude to open the paper editor. Claude finds the main `.tex`, checks TeX, and opens the editor. In the desktop app it opens in the Browser pane; elsewhere you get a localhost URL.
-
 - **Ask about a passage:** drag over PDF text, or drag on blank space to box a figure, then write in chat. The selection goes with your message, with `file:line`.
-- **Review edits:** a bar in the PDF margin marks each change Claude makes, and the source shows it word by word. A card shows the passage before and after as readable text, with the project's macros expanded, citations numbered as in the PDF, and the words that changed marked. Accept with ⌥↩, reject with ⇧⌥⌫, and move between edits with `]` and `[`. Claude hears what you accepted and rejected with your next message.
-- **Changes from others:** a `git pull` or another editor's save loads straight into the editor, without a card, so a co-author's text never shows up as Claude's edit.
-- **History:** when the paper is in git, the sidebar's History view lists the commits that touched it, newest first, with each one's author, time and sections. A commit is the unit: the picked commit opens under its row with its changes, by section. The newest commit is picked when you open History; click another to switch, or click the picked one to fold its changes. "Your last pull" opens every commit the pull brought in, and "To now" on a commit opens it and every newer one, each with its own changes. The PDF switches to those changes typeset into the paper: removed words struck through in red, added words underlined in green, so its pages can differ from the paper's. Click a change, in the list or on the PDF, for the same before/after card, read only, and step through them with `]` and `[`; double-click the PDF to open that change's source. × on the note above the PDF, or leaving History, brings the paper back, and so does an edit from Claude. If the changes can't be typeset, bars in the author's color mark them on the paper instead.
-- **Read a paper together:** give Claude a downloaded PDF, or drop one on the PDF pane. It opens in a reader tab of its own, with no source and no build, just the PDF and a sidebar of notes. Select a passage there and ask about it in chat; Claude sees the selection and the page. Claude can mark passages worth reading with a short note: they show as orange highlights, and `]` and `[` step through them. Drag the sidebar's edge to any width, or fold the sidebar away with « (⌘B or the top-left button brings it back); Remove all clears the notes.
+- **Review edits:** a bar in the PDF margin marks each change your assistant makes, and the source shows it word by word. A card shows the passage before and after as readable text, with the project's macros expanded, citations numbered as in the PDF, and the words that changed marked. Accept with ⌥↩, reject with ⇧⌥⌫, and move between edits with `]` and `[`. Your assistant receives what you accepted and rejected with your next message.
+- **Changes from others:** a `git pull` or another editor's save loads straight into the editor, without a card, so a co-author's text never shows up as a suggested edit.
+- **History:** when the paper is in git, the sidebar's History view lists the commits that touched it, newest first, with each one's author, time and sections. A commit is the unit: the picked commit opens under its row with its changes, by section. The newest commit is picked when you open History; click another to switch, or click the picked one to fold its changes. "Your last pull" opens every commit the pull brought in, and "To now" on a commit opens it and every newer one, each with its own changes. The PDF switches to those changes typeset into the paper: removed words struck through in red, added words underlined in green, so its pages can differ from the paper's. Click a change, in the list or on the PDF, for the same before/after card, read only, and step through them with `]` and `[`; double-click the PDF to open that change's source. × on the note above the PDF, or leaving History, brings the paper back, and so does a suggested edit. If the changes can't be typeset, bars in the author's color mark them on the paper instead.
+- **Read a paper together:** give the assistant a downloaded PDF, or drop one on the PDF pane. It opens in a reader tab of its own, with no source and no build, just the PDF and a sidebar of notes. Select a passage there and ask about it in chat; the assistant sees the selection and the page. The assistant can mark passages worth reading with a short note: they show as orange highlights, and `]` and `[` step through them. Drag the sidebar's edge to any width, or fold the sidebar away with « (⌘B or the top-left button brings it back); Remove all clears the notes.
 - **Jump to the source:** double-click the PDF.
 - **Other mouse actions:** ⌘C copies PDF text, and Shift+drag zooms to an area.
 
@@ -36,7 +49,7 @@ To try it, open `example/main.tex`.
 
 ## Requirements
 
-- python3, standard library only.
+- Python 3.9 or newer, standard library only.
 - TeX Live or MacTeX with `latexmk`, `pdflatex` and `synctex`.
   - Ubuntu: `sudo apt-get install -y latexmk texlive-latex-extra`
   - macOS: `brew install --cask mactex-no-gui`
@@ -46,19 +59,20 @@ To try it, open `example/main.tex`.
 ## How it works
 
 - **`app/serve.py`** serves the page and rebuilds with latexmk whenever a file changes. It also answers SyncTeX lookups and registers itself in `~/.cache/texvibe/servers/`.
-- **Suggestions:** a `PostToolUse` hook (`app/texvibe.py mark`) tells the editor which file versions Claude wrote with its Edit and Write tools. The page turns those changes into suggestions and loads any other change on disk as it is.
+- **Host integration** lives in `.codex-plugin/` and `codex/hooks.json` for Codex, and `.claude-plugin/` and `hooks/hooks.json` for Claude Code. Both run `app/texvibe.py` and load `skills/open/`.
+- **Suggestions** use one marking command. `app/agents.py` extracts successful file writes from Codex patch results and file paths from Claude edit events. The editor checks the resulting file version before presenting the edit.
+- **Chat context** includes selections, build errors and review decisions. Each client binds a chat to its last explicitly opened paper, including papers outside the working directory. Unbound legacy sessions use project-directory discovery. Each chat receives its own review updates.
 - **History:** read-only `git log`, `git reflog` and `git show` in the paper folder; the section names come from git's TeX hunk headers (`app/tex.gitattributes`). Each change is placed in the current text by diffing the commit's version against it; a change whose lines were rewritten later says so. The typeset changes come from `latexdiff --flatten` run on the two versions in a temporary folder, built with latexmk and kept per range, so a range opens instantly the second time.
-- **Prompt hook:** a `UserPromptSubmit` hook (`app/texvibe.py hook`) adds to each prompt, while an editor for that project is open, the current selection, the edits the user accepted or rejected since the last prompt, the edits still waiting for review, and the last build's errors.
-- **Reading:** `texvibe.py read PAPER.pdf` copies a PDF in and prints its reader's URL, `/read/<id>`. The reader saves the PDF's text, page by page, for Claude to read, and tells the server what is selected; the prompt hook passes that on, and says which tab, the paper or the reader, the user used last. `texvibe.py note` adds a note; the reader finds the quoted words in the PDF's text and highlights them.
+- **Reading:** `texvibe.py read PAPER.pdf` copies a PDF in and prints its reader's URL, `/read/<id>`. The reader saves the PDF's text, page by page, for the assistant to read, and tells the server what is selected; the prompt hook passes that on, and says which tab, the paper or the reader, the user used last. `texvibe.py note` adds a note; the reader finds the quoted words in the PDF's text and highlights them.
 - **macOS:** when the paper is in a folder macOS keeps apps out of, such as ~/Documents, Claude starts the editor from its shell instead of through the app.
 - **Files it writes in your project:**
   - `.claude/launch.json`: the server configuration.
   - `<paper>/.editor-state.json`: what you are looking at.
-  - `<paper>/.texvibe/reading/`: PDFs opened for reading, their text and Claude's notes.
+  - `<paper>/.texvibe/reading/`: PDFs opened for reading, their text and reading notes.
 
   All are added to `.git/info/exclude`, never to a tracked file.
 
-## Without Claude Code
+## Standalone CLI
 
 Any agent that can run a command can use the core:
 
@@ -71,6 +85,12 @@ python3 app/texvibe.py note --page N --quote "words" --note "why"   # highlight 
 ```
 
 Without `mark`, a change on disk loads without review. For an agent that can't run a command after each edit, start the editor with `serve --review-all`; then every change on disk becomes a suggestion.
+
+## Package and test
+
+From a source checkout, run `python3 scripts/package_plugin.py` to build `dist/texvibe-VERSION.zip`. The archive includes both native plugin manifests, their local marketplace entries, the shared editor, the skill, and the example paper. Extract it and run the installation commands above from its `texvibe/` folder.
+
+Run `python3 -m unittest discover -s tests -v` with local TeX and loopback access. The integration test unpacks the release in a temporary project, starts both clients' launch paths, and exercises the hook commands with representative host events.
 
 ## Security
 

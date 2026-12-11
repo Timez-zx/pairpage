@@ -60,7 +60,7 @@ function renderTabs() {
     const nch = hunksIn(p).length;
     return `<div class="tab ${p === active ? "on" : ""} ${isDirty(f) ? "dirty" : ""}" data-p="${esc(p)}" title="${esc(p)}">
       ${icon(fileIcon(p))}<span>${esc(base(p))}</span>${dup && dir ? `<span class="dir">${esc(dir)}</span>` : ""}
-      ${nch ? `<span class="chgc" title="Claude's edits to review">${nch}</span>` : ""}
+      ${nch ? `<span class="chgc" title="Suggested edits to review">${nch}</span>` : ""}
       ${f && f.conflict ? `<span class="warn" title="Changed on disk">${icon("alert")}</span>` : ""}
       <button class="x" data-close="${esc(p)}" title="Close">${icon("x")}<span class="dot"></span></button></div>`;
   }).join("");
@@ -164,8 +164,8 @@ async function reloadFromDisk(path, opts = {}) {
   f.mtime = d.mtime; f.gen = f.doc.changeGeneration(); f.conflict = false;
   renderTabs(); renderTree(); renderBanner(); refreshDirty(); renderReview();
   if (opts.quiet) return;
-  if (n) toast(`Claude edited ${base(path)} — ${n} change${n > 1 ? "s" : ""} to review`);
-  else if (!byClaude && !opts.discard) toast(`${base(path)} changed on disk (not by Claude) — loaded`);
+  if (n) toast(`Assistant edited ${base(path)} — ${n} change${n > 1 ? "s" : ""} to review`);
+  else if (!byClaude && !opts.discard) toast(`${base(path)} changed on disk — loaded`);
 }
 
 function renderBanner() {
@@ -227,8 +227,8 @@ let shareOn = store.get("share", true), shareT, pdfClick = null;
 function setShare(on) {
   shareOn = on; store.set("share", on);
   $("#share").classList.toggle("off", !on);
-  $("#share").title = on ? "Claude can see your file, cursor, selection and PDF page (.editor-state.json). Click to pause."
-                         : "Sharing paused: Claude can't see where you are. Click to resume.";
+  $("#share").title = on ? "Your assistant can see your file, cursor, selection and PDF page (.editor-state.json). Click to pause."
+                         : "Selection sharing is paused. Click to resume.";
   scheduleShare(0);
 }
 $("#share").onclick = () => setShare(!shareOn);

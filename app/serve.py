@@ -4,14 +4,15 @@ A watcher runs latexmk whenever any file in the paper folder changes on disk (sa
 from an editor, or by Claude); latexmk's exit code says whether the build failed. The page reloads
 the PDF and picks up outside edits.
 
-Only changes the agent marked as its own (POST /mark, from Claude's edit hook) become suggestions;
-any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
+Only changes the agent marked as its own (POST /mark, from the agent's edit hook, or a patch in a followed Codex
+session log, POST /follow) become suggestions; any other change on disk, such as a git pull, loads directly. --review-all makes every change a suggestion,
 for agents that cannot mark their edits.
 
 usage: python3 serve.py <paper_dir> <main.tex> [port] [--review-all]   # port: $PORT, else the first free one from 5190
 """
 import atexit, collections, hashlib, http.server, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.parse
 from common import REG_DIR, free_port, tex_env, write_json
+import codex_log
 
 REVIEW_ALL = "--review-all" in sys.argv
 ARGS = [a for a in sys.argv[1:] if a != "--review-all"]
@@ -36,7 +37,7 @@ seen = {"page": 0.0, "state": 0.0}  # last /status poll (the page polls every 0.
 lock = threading.Lock()
 marks = {}  # source path -> hashes of the versions the agent wrote (from its edit hook)
 MARK_WAIT = 3.0  # seconds a fresh, unmarked change waits for the agent's mark before it counts as someone else's
-reviews = {"list": [], "next": 1, "sent": 0}  # the user's accept/reject decisions; "sent": the last id the prompt hook passed on
+reviews = {"list": [], "next": 1, "sent": {}}  # each chat receives its own review updates
 
 
 def inputs():
@@ -87,6 +88,25 @@ def safe(rel):
     if not p.startswith(PAPER + os.sep) or os.path.splitext(p)[1] not in EDITABLE:
         return None
     return p
+
+
+def mark_file(p):
+    """The current version of source file p is the agent's."""
+    try:
+        data = open(p, "rb").read()
+    except OSError:
+        return
+    with lock:
+        marks.setdefault(os.path.relpath(p, PAPER), collections.deque(maxlen=20)).append(sha(data))
+
+
+def codex_wrote(path):
+    p = safe(os.path.relpath(os.path.realpath(path), PAPER))
+    if p and os.path.isfile(p):
+        mark_file(p)
+
+
+codex_log_follower = codex_log.Follower(codex_wrote)
 
 
 def sources():
@@ -566,9 +586,11 @@ class H(http.server.BaseHTTPRequestHandler):
             st = read_state()
             open_, paused = time.time() - seen["page"] < 10, bool(st.get("paused"))
             with lock:  # accept/reject decisions not passed on yet; ?consume=1 marks them passed on
-                new = [r for r in reviews["list"] if r["id"] > reviews["sent"]] if open_ and not paused else []
+                consumer = q.get("consumer", "")
+                last = reviews["sent"].get(consumer, 0)
+                new = [r for r in reviews["list"] if r["id"] > last] if open_ and not paused else []
                 if new and q.get("consume") == "1":
-                    reviews["sent"] = new[-1]["id"]
+                    reviews["sent"][consumer] = new[-1]["id"]
             v = reading["view"]   # the reader used last, while it is open: its PDF, page and selection
             ri = read_info(v["id"]) if v and time.time() - reading["seen"].get(v["id"], 0) < 10 and not v.get("paused") else None
             self.send({"pageOpen": open_, "paused": paused,
@@ -647,8 +669,11 @@ class H(http.server.BaseHTTPRequestHandler):
             p = safe(q.get("f"))
             if not p or not os.path.exists(p):
                 return self.send({"error": "no such source file"}, code=404)
-            with lock:
-                marks.setdefault(os.path.relpath(p, PAPER), collections.deque(maxlen=20)).append(sha(open(p, "rb").read()))
+            mark_file(p)
+            return self.send({"ok": True})
+        if u.path == "/follow":  # a Codex chat's session log: the files its patches write become suggestions
+            if not codex_log_follower.follow(q.get("log")):
+                return self.send({"error": "not a Codex session log"}, code=400)
             return self.send({"ok": True})
         if u.path == "/review":  # the user accepted or rejected the agent's edits, for the prompt hook to pass on
             items = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}").get("items") or []
@@ -657,6 +682,9 @@ class H(http.server.BaseHTTPRequestHandler):
                     reviews["list"].append({"id": reviews["next"], "time": time.time(), **{k: it.get(k) for k in ("action", "file", "line", "old", "now")}})
                     reviews["next"] += 1
                 del reviews["list"][:-200]
+                if reviews["list"]:
+                    first = reviews["list"][0]["id"]
+                    reviews["sent"] = {c: n for c, n in reviews["sent"].items() if n >= first}
             return self.send({"ok": True})
         if u.path.startswith("/read/"):
             return self.send(self.reading_post(u.path[6:], q))

@@ -1,7 +1,7 @@
 {
   "name": "texvibe",
-  "version": "0.2.7",
-  "description": "Write a LaTeX paper with Claude: live PDF preview, select text to ask about it, accept or reject each edit.",
+  "version": "0.3.0",
+  "description": "Read and annotate local PDFs, edit LaTeX with a live preview, and review suggested changes.",
   "author": {
     "name": "Timez-zx"
   },

@@ -125,7 +125,7 @@ function decorate(h) {
   const r = hunkRange(h); if (!r) return;
   const doc = h.doc, d = h.deco = { lines: [], gutter: [], marks: [], widgets: [] };
   const lineCls = (l, where, cls) => d.lines.push([doc.addLineClass(l, where, cls), where, cls]);
-  const gut = (l, cls) => { const m = el("div", "chg-mark " + cls); m.title = "Claude's edit — click to review"; d.gutter.push(doc.setGutterMarker(l, "chg-gutter", m)); };
+  const gut = (l, cls) => { const m = el("div", "chg-mark " + cls); m.title = "Suggested edit — click to review"; d.gutter.push(doc.setGutterMarker(l, "chg-gutter", m)); };
   if (h.kind === "del") {
     const ln = h.atEnd ? doc.lineCount() - 1 : r[0];
     lineCls(ln, "wrap", h.atEnd ? "chg-del-after" : "chg-del-before"); gut(ln, "del");
@@ -143,7 +143,7 @@ function decorate(h) {
     if (c.t === "=") adv(c.s);
     else if (c.t === "+") { const from = { line, ch }; adv(c.s); if (c.s.trim()) d.marks.push(doc.markText(from, { line, ch }, { className: "chg-ins" })); }
     else if (c.s.trim()) {
-      const w = el("span", "chg-delw"); w.textContent = c.s.length > 400 ? c.s.slice(0, 400) + "…" : c.s; w.title = "Removed by Claude";
+      const w = el("span", "chg-delw"); w.textContent = c.s.length > 400 ? c.s.slice(0, 400) + "…" : c.s; w.title = "Suggested removal";
       d.marks.push(doc.setBookmark({ line, ch }, { widget: w, insertLeft: true }));
     }
   }
@@ -170,11 +170,11 @@ function showBar(h) {
   if (!h || h.path !== active) return;
   const r = hunkRange(h); if (!r) return;
   const idx = H.list.indexOf(h) + 1, ago = timeAgo(h.time);
-  const w = el("div", "dw", `<div class="dh">${icon("check")}<span class="info"><b>Claude</b> ${h.kind === "add" ? "added" : h.kind === "del" ? "removed" : "changed"} ${h.kind === "del" ? h.old.length : r[1] - r[0]} line${(h.kind === "del" ? h.old.length : r[1] - r[0]) > 1 ? "s" : ""} · ${ago}</span>
+  const w = el("div", "dw", `<div class="dh">${icon("check")}<span class="info"><b>Assistant</b> ${h.kind === "add" ? "added" : h.kind === "del" ? "removed" : "changed"} ${h.kind === "del" ? h.old.length : r[1] - r[0]} line${(h.kind === "del" ? h.old.length : r[1] - r[0]) > 1 ? "s" : ""} · ${ago}</span>
     <span class="acts"><span class="pos">${idx}/${H.list.length}</span>
     <button class="ib" data-a="prev" title="Previous edit (⌥[)">${icon("up")}</button><button class="ib" data-a="next" title="Next edit (⌥])">${icon("down")}</button>
     ${h.kind === "mod" ? `<button class="ib" data-a="diff" title="Old and new text side by side (⌥D)">${icon("hash")}</button>` : ""}
-    <button class="btn small" data-a="revert" title="Put the old text back (⇧⌥⌫)">${icon("undo")} Reject</button><button class="btn small primary" data-a="accept" title="Keep Claude's edit (⌥↩)">Accept</button></span></div>
+    <button class="btn small" data-a="revert" title="Put the old text back (⇧⌥⌫)">${icon("undo")} Reject</button><button class="btn small primary" data-a="accept" title="Keep the suggested edit (⌥↩)">Accept</button></span></div>
     ${h.kind === "mod" ? `<div class="db" hidden>${wordDiffHTML(h.old.join("\n"), hunkLines(h).join("\n"))}</div>` : ""}`);
   w.addEventListener("mousedown", e => e.preventDefault());
   w.addEventListener("click", e => {
@@ -275,8 +275,8 @@ function afterHunksChanged(light) {
 
 function renderReview() {
   const v = $("#v-review"); if (!v || v.hidden) return;
-  if (!H.list.length) { v.innerHTML = `<div class="vh">CLAUDE'S EDITS</div><div class="empty">Nothing to review. When Claude edits a file, each change shows up here, tinted in the source and highlighted on the PDF.</div>`; return; }
-  let html = `<div class="vh">CLAUDE'S EDITS<span class="act"><button class="btn small" data-all="revert">Reject all</button><button class="btn small primary" data-all="accept">Accept all</button></span></div>`;
+  if (!H.list.length) { v.innerHTML = `<div class="vh">SUGGESTED EDITS</div><div class="empty">Nothing to review. When your assistant edits a file, each change shows up here, tinted in the source and highlighted on the PDF.</div>`; return; }
+  let html = `<div class="vh">SUGGESTED EDITS<span class="act"><button class="btn small" data-all="revert">Reject all</button><button class="btn small primary" data-all="accept">Accept all</button></span></div>`;
   for (const p of [...new Set(H.list.map(h => h.path))]) {
     html += `<div class="row ol-cap" style="--d:0">${icon(fileIcon(p))}<span>${esc(p)}</span></div>`;
     for (const h of hunksIn(p)) {
@@ -445,13 +445,13 @@ function placeCard() {   // (re)draw the card under its change; called whenever 
   const ms = H.marks.filter(m => m.h === h);
   if (!ms.length || !PV.pages[ms[0].page - 1]) { c.el.remove(); return; }   // the PDF has not caught up yet
   const pg = ms[0].page, on = ms.filter(m => m.page === pg), p = PV.pages[pg - 1], s = PV.scale;
-  c.el.innerHTML = `<div class="sh"><b>Claude</b><span class="grow">${esc(base(h.path))}:${r[0] + 1} · ${timeAgo(h.time)}</span>
+  c.el.innerHTML = `<div class="sh"><b>Assistant</b><span class="grow">${esc(base(h.path))}:${r[0] + 1} · ${timeAgo(h.time)}</span>
     ${H.list.length > 1 ? `<span class="pos">${H.list.indexOf(h) + 1}/${H.list.length}</span><button class="ib" data-a="prev" title="Previous edit ([)">${icon("up")}</button><button class="ib" data-a="next" title="Next edit (])">${icon("down")}</button>` : ""}
     <button class="ib" data-a="close" title="Close (Esc)">${icon("x")}</button></div>
     <div class="cmp">${cardBody(h)}</div>
     <div class="sf"><a data-a="src">Show in source</a><span class="grow"></span>
     <button class="btn small" data-a="revert" title="Put the old text back (⇧⌥⌫)">${icon("undo")} Reject</button>
-    <button class="btn small primary" data-a="accept" title="Keep Claude's edit (⌥↩)">${icon("check")} Accept</button></div>`;
+    <button class="btn small primary" data-a="accept" title="Keep the suggested edit (⌥↩)">${icon("check")} Accept</button></div>`;
   if (c.el.parentNode !== p.box) p.box.appendChild(c.el);
   c.el.style.width = CARD_W + "px";   // before measuring its height
   const x0 = Math.min(...on.map(m => m.x0)), y0 = Math.min(...on.map(m => m.y0)), y1 = Math.max(...on.map(m => m.y1));

@@ -551,7 +551,7 @@ function renderChangeMarks() {
     const e = document.createElement("div");
     e.className = "pbar" + (H.cur === b.m.h ? " cur" : "");
     e.dataset.hk = b.m.h.id;
-    e.title = "Claude's edit: click to review";
+    e.title = "Suggested edit: click to review";
     return e;
   });
   const n = H.list.length;

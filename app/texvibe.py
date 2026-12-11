@@ -2,13 +2,14 @@
 """texvibe command line. Agent-neutral: any agent (or person) that can run a command can use it.
 
   texvibe.py setup [MAIN.tex] [--project DIR]   find the paper, check TeX, pick a port, write .claude/launch.json
+  texvibe.py open --agent codex|claude|opencode [MAIN.tex]  start or reuse the local editor
   texvibe.py serve [MAIN.tex] [--project DIR] [--review-all]
                                                 run the editor in this terminal instead; --review-all turns every
                                                 change on disk into a suggestion, for agents that can't run `mark`
   texvibe.py mark FILE...                       tell open editors that the agent just wrote FILE, so its change
                                                 shows as a suggestion (other changes on disk load directly)
   texvibe.py mark --hook                        the same, as an edit hook (Claude's PostToolUse payload on stdin)
-  texvibe.py selection [--cwd DIR]              print what the user has selected in an open editor
+  texvibe.py selection [--cwd DIR] [--main MAIN.tex]  read the current editor or PDF reader selection
   texvibe.py hook --agent claude                prompt hook: the same, as context for the agent (payload on stdin)
   texvibe.py read PAPER.pdf                     copy another PDF (a downloaded paper) in to read with the user; prints its reader's URL
   texvibe.py note --page N --quote "words" --note "why"
@@ -20,7 +21,10 @@ import argparse, json, os, re, shlex, shutil, subprocess, sys, time, urllib.pars
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from common import free_port, port_free, running_editors, tex_env  # noqa: E402
+import agents
+import codex_log
+import launcher
+from common import free_port, port_free, running_editors, tex_env
 
 SERVE = os.path.join(HERE, "serve.py")
 SKIP_DIRS = {"node_modules", "build", "out", "dist", "__pycache__", "venv"}
@@ -115,15 +119,52 @@ def ours(cfg, paper, main):
     return len(a) >= 3 and os.path.basename(a[0]) == "serve.py" and os.path.realpath(a[1]) == paper and a[2] == main
 
 
+def editor_for(main):
+    return next((e for e in running_editors() if os.path.join(e["paper"], e["main"]) == main), None)
+
+
+def missing_tools():
+    path = tex_env()["PATH"]
+    return [t for t in TOOLS if not shutil.which(t, path=path)]
+
+
+def follow_codex_log(port, log):
+    """Have the editor on port follow a Codex chat's session log, so every patch in it becomes a suggestion."""
+    if log:
+        post(port, "/follow?log=" + urllib.parse.quote(log))
+
+
+def open_paper(args):
+    main = resolve_main(args.main, os.path.realpath(args.project or os.getcwd()))
+    missing = missing_tools()
+    if missing:
+        fail("Missing TeX tools", missing=missing, install=install_hint())
+    session = args.session_id
+    if not session and args.agent == "codex":
+        session = os.environ.get("CODEX_THREAD_ID")
+    try:
+        port, log, running = launcher.open_editor(main, args.review_all)
+        agents.bind(args.agent, session, main)
+        if args.agent == "codex":
+            follow_codex_log(port, codex_log.find(session))
+    except PermissionError as exc:
+        fail("The editor needs local loopback and cache access", sandboxed=True, detail=str(exc))
+    except RuntimeError as exc:
+        fail(str(exc))
+    paper = os.path.dirname(main)
+    exclude_locally(paper, [os.path.join(paper, ".editor-state.json")])
+    print(json.dumps({"url": f"http://localhost:{port}", "port": port, "running": running, "log": log,
+                      "paper": paper, "main": os.path.basename(main), "attached_to_chat": bool(session)}))
+
+
 def setup(args):
     project = os.path.realpath(args.project or os.getcwd())
     main_abs = resolve_main(args.main, project)
     paper, main = os.path.dirname(main_abs), os.path.basename(main_abs)
-    env = tex_env()
-    missing = [t for t in TOOLS if not shutil.which(t, path=env["PATH"])]
+    missing = missing_tools()
 
     # already running for this paper (from an earlier session)?
-    live = next((s for s in running_editors() if s.get("paper") == paper and s.get("main") == main), None)
+    live = editor_for(main_abs)
 
     path = os.path.join(project, ".claude", "launch.json")
     data = {"version": "0.0.1", "configurations": []}
@@ -159,6 +200,8 @@ def setup(args):
         f.write("\n")
 
     excluded = exclude_locally(project, [path, os.path.join(paper, ".editor-state.json")])
+    if not missing:
+        agents.bind("claude", args.session_id, main_abs)
     print(json.dumps({
         "name": name, "port": port, "url": f"http://localhost:{port}", "running": bool(live),
         "paper": os.path.relpath(paper, project) or ".", "main": main,
@@ -166,7 +209,7 @@ def setup(args):
         # an app-started server can't read these folders (macOS privacy protection): start it from the shell
         "start_from_shell": protected(paper),
         "launch_json": os.path.relpath(path, project), "excluded_from_git": excluded,
-        "command": f"{sys.executable or 'python3'} {SERVE} {paper} {main} {port}",
+        "command": shlex.join([sys.executable or "python3", SERVE, paper, main, str(port)]),
     }, indent=1))
 
 
@@ -191,18 +234,16 @@ def mark(args):
     """Tell each open editor whose paper holds one of these files that the agent wrote its current version."""
     paths = list(args.files)
     if args.hook:
-        try:
-            payload = json.loads(sys.stdin.read() or "{}")
-        except ValueError:
-            payload = {}
-        ti = payload.get("tool_input") or {}
-        paths += [ti["file_path"]] if ti.get("file_path") else []
+        payload = agents.read_event(sys.stdin)
+        paths += agents.edited_files(args.agent, payload)
         base = payload.get("cwd") or os.getcwd()
     else:
         base = os.getcwd()
     editors = running_editors() if paths else []
-    for f in paths:
+    for f in dict.fromkeys(paths):
         p = os.path.realpath(os.path.join(base, f))
+        if not os.path.isfile(p):
+            continue
         for e in editors:
             if p.startswith(e["paper"] + os.sep):
                 post(e["port"], "/mark?f=" + urllib.parse.quote(os.path.relpath(p, e["paper"])))
@@ -214,9 +255,12 @@ def editors_for(cwd):
     return [s for s in running_editors() if (p := s.get("paper", "")) == cwd or p.startswith(cwd + os.sep) or cwd.startswith(p + os.sep)]
 
 
-def fetch(port, consume=False):
+def fetch(port, consume=False, consumer=None):
+    query = {"consume": "1"} if consume else {}
+    if consumer:
+        query["consumer"] = consumer
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/selection" + ("?consume=1" if consume else ""), timeout=1) as r:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/selection?" + urllib.parse.urlencode(query), timeout=1) as r:
             return json.load(r)
     except Exception:
         return None
@@ -249,23 +293,31 @@ def reviewed(items, fp):
     return out
 
 
-def context(cwd, consume=False):
+def context(cwd, consume=False, editors=None, edit_tool="Edit or Write", consumer=None):
     """Text for the agent: what is open (the paper editor, a reader), how edits are reviewed, what the user decided, the build, the selection."""
     blocks = []
-    for e in editors_for(cwd):
-        s = fetch(e["port"], consume) or {}
+    if editors is None:
+        editors = editors_for(cwd)
+    for e in editors:
+        s = fetch(e["port"], consume, consumer) or {}
         editing, rd = s.get("pageOpen") and not s.get("paused"), s.get("reading")   # rd: an open reader, sharing
         if not editing and not rd:
             continue
         rp = os.path.relpath(e["paper"], os.path.realpath(cwd))
+        if rp.startswith("..") and not os.path.realpath(cwd).startswith(e["paper"] + os.sep):
+            rp = e["paper"]   # a paper outside the agent's folder (Codex can open one): absolute paths read better
         fp = lambda f: os.path.normpath(os.path.join(rp, f)) if f else f
         span = lambda f, a, b: f"{fp(f)}:{a}" + (f"-{b}" if b and b != a else "")
         reading = rd and (rd.get("front") or not editing)   # the reader is the tab the user used last
         lines = []
         if editing:
-            lines.append(f"The user has the paper editor open on {fp(e['main'])}. When asked for a change, edit the .tex "
-                         f"files directly with your Edit or Write tool, one sentence per line; the editor shows each such edit to the user "
-                         f"as a suggestion to accept or reject. Changes made any other way (a shell command, a script, git) load without review.")
+            if edit_tool:
+                guidance = (f"Edit the .tex files with your {edit_tool} tool, one sentence per line. "
+                            "The editor shows those edits as suggestions to accept or reject.")
+            else:
+                guidance = (f"After editing a source file, run python3 {shlex.quote(os.path.abspath(__file__))} "
+                            "mark FILE with its absolute path so the user can review the change.")
+            lines.append(f"The user has the paper editor open on {fp(e['main'])}. " + guidance)
             lines += reviewed(s.get("reviews") or [], fp)
             pend = [p for p in s.get("pending") or [] if p.get("lines")]
             if pend:
@@ -277,9 +329,11 @@ def context(cwd, consume=False):
                 lines.append("The last build failed: " + "; ".join((f"{fp(x['file'])}:{x['line']}: " if x.get("file") else "") + clip(x.get("msg"), 200) for x in errs[:3])
                              + f" (full log: {fp(os.path.splitext(e['main'])[0] + '.log')}).")
         if rd:
+            main_arg = shlex.quote(os.path.join(e["paper"], e["main"]))
+            doc_id = shlex.quote(os.path.splitext(os.path.basename(rd["path"]))[0])
             doc = (f"\"{rd['name']}\" (the PDF: {fp(rd['path'])}" + (f"; its text, page by page, as the reader reads it: {fp(rd['text'])}" if rd.get("text") else "")
                    + f"). {rd.get('notes') or 'No'} note{'' if rd.get('notes') == 1 else 's'} so far. To mark a passage in it for the user, with a note on why it "
-                   f"matters, run: python3 {shlex.quote(os.path.abspath(__file__))} note --page N --quote \"5 to 15 words exactly as printed\" --note \"...\" "
+                   f"matters, run: python3 {shlex.quote(os.path.abspath(__file__))} note --main {main_arg} --doc {doc_id} --page N --quote \"5 to 15 words exactly as printed\" --note \"...\" "
                    f"(the reader highlights the quoted words; the command says whether it found them).")
             lines.append(f"The user is reading a PDF with you, in a reader tab of its own (not the paper), on page {rd.get('page')}: {doc}" if reading
                          else f"The user also has a PDF open for reading in another tab: {doc}")
@@ -309,10 +363,17 @@ def context(cwd, consume=False):
     return "\n\n".join(blocks)
 
 
-def editor_here(cwd):
+def editor_here(cwd, main=None):
+    if main:
+        editor = editor_for(os.path.realpath(os.path.join(cwd or os.getcwd(), main)))
+        if not editor:
+            sys.exit(f"texvibe: no open editor for {main}")
+        return editor
     es = editors_for(cwd or os.getcwd())
     if not es:
         sys.exit("texvibe: no open editor for this folder")
+    if len(es) > 1:
+        sys.exit("texvibe: several editors match this folder; pass --main PATH")
     return es[0]
 
 
@@ -325,9 +386,24 @@ def call(port, path, data=None, raw=None, ctype="application/json"):
 
 def read(args):
     """Copy a PDF (a downloaded paper, say) in, to read it with the user in a reader tab of its own."""
-    e = editor_here(args.cwd)
+    e = editor_here(args.cwd, args.main)
+    compiled = os.path.splitext(os.path.join(e["paper"], e["main"]))[0] + ".pdf"
+    building_this_pdf = os.path.realpath(args.pdf) == compiled
+    deadline = time.monotonic() + 30
     try:
-        data = open(args.pdf, "rb").read()
+        while True:
+            try:
+                with open(args.pdf, "rb") as src:
+                    data = src.read()
+            except FileNotFoundError:
+                if not building_this_pdf:
+                    raise
+                data = b""
+            if not building_this_pdf or (data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")):
+                break
+            if time.monotonic() >= deadline:
+                sys.exit("texvibe: no complete compiled PDF yet; check the editor's build log")
+            time.sleep(0.2)
     except OSError as x:
         sys.exit(f"texvibe: cannot read {args.pdf}: {x.strerror}")
     r = call(e["port"], "/read/upload?name=" + urllib.parse.quote(os.path.basename(args.pdf)), raw=data, ctype="application/pdf")
@@ -342,7 +418,7 @@ def read(args):
 
 def note(args):
     """Mark a passage of the PDF the user is reading, with a note; says where the editor found the quoted words."""
-    e = editor_here(args.cwd)
+    e = editor_here(args.cwd, args.main)
     r = call(e["port"], "/read/note", {"id": args.doc, "page": args.page, "quote": args.quote, "note": args.note})
     if r.get("error"):
         sys.exit("texvibe: " + r["error"])
@@ -366,50 +442,74 @@ def note(args):
 
 
 def selection(args):
-    ctx = context(args.cwd or os.getcwd())
-    print(ctx or "texvibe: no open editor for this folder")
+    cwd = args.cwd or os.getcwd()
+    editors = [editor_here(cwd, args.main)] if args.main else None
+    ctx = context(cwd, editors=editors, edit_tool=None)
+    print(ctx or "texvibe: no open editor sharing context")
 
 
 def hook(args):
-    try:
-        payload = json.loads(sys.stdin.read() or "{}")
-    except ValueError:
-        payload = {}
-    ctx = context(payload.get("cwd") or os.getcwd(), consume=True)
+    payload = agents.read_event(sys.stdin)
+    if not payload:
+        return
+    session = payload.get("session_id")
+    main = agents.bound_paper(args.agent, session)
+    editors = None
+    if main:
+        editor = editor_for(main)
+        if not editor:
+            return
+        editors = [editor]
+    if args.agent == "codex":   # shell-run `apply_patch` fires no edit hook; the editor reads the chat's log instead
+        for e in editors if editors is not None else editors_for(payload.get("cwd") or os.getcwd()):
+            follow_codex_log(e["port"], payload.get("transcript_path"))
+    tool = "apply_patch" if args.agent == "codex" else "Edit or Write"
+    consumer = f"{args.agent}/{session}" if session else None
+    ctx = context(payload.get("cwd") or os.getcwd(), consume=True, editors=editors, edit_tool=tool, consumer=consumer)
     if not ctx:
         return
-    if args.agent == "claude":
+    if args.agent in ("claude", "codex"):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": ctx}}, ensure_ascii=False))
     else:   # plain stdout, which other agents' prompt hooks add as context
         print(ctx)
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(prog="texvibe", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("setup", "serve"):
+    for name in ("setup", "serve", "open"):
         p = sub.add_parser(name)
         p.add_argument("main", nargs="?")
         p.add_argument("--project")
+        if name in ("setup", "open"):
+            p.add_argument("--session-id")
+        if name == "open":
+            p.add_argument("--agent", choices=["claude", "codex", "opencode"], required=True)
         if name == "serve":
             p.add_argument("--port", type=int)
+        if name in ("open", "serve"):
             p.add_argument("--review-all", action="store_true")
     p = sub.add_parser("mark")
     p.add_argument("files", nargs="*")
     p.add_argument("--hook", action="store_true")
-    sub.add_parser("selection").add_argument("--cwd")
-    sub.add_parser("hook").add_argument("--agent", choices=["claude", "text"], default="text")
+    p.add_argument("--agent", choices=["claude", "codex"], default="claude")
+    p = sub.add_parser("selection")
+    p.add_argument("--cwd")
+    p.add_argument("--main")
+    sub.add_parser("hook").add_argument("--agent", choices=["claude", "codex", "text"], default="text")
     p = sub.add_parser("read")
     p.add_argument("pdf")
+    p.add_argument("--main")
     p.add_argument("--cwd")
     p = sub.add_parser("note")
+    p.add_argument("--main")
     p.add_argument("--quote", default="")
     p.add_argument("--note", default="")
     p.add_argument("--page", type=int)
     p.add_argument("--doc")
     p.add_argument("--cwd")
-    args = ap.parse_args()
-    {"setup": setup, "serve": serve, "mark": mark, "selection": selection, "hook": hook, "read": read, "note": note}[args.cmd](args)
+    args = ap.parse_args(argv)
+    {"open": open_paper, "setup": setup, "serve": serve, "mark": mark, "selection": selection, "hook": hook, "read": read, "note": note}[args.cmd](args)
 
 
 if __name__ == "__main__":

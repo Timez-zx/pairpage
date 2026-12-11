@@ -391,7 +391,7 @@ function diffBar(state, w) {
   b.innerHTML = state === "building" ? `<span class="spin"></span>Typesetting the changes in ${name}…`
     : state === "on" ? `<span class="t" title="Typeset into the PDF by latexdiff: removed words struck through, new ones underlined. Click a change for its card. Pages differ from the paper.">Changes in ${name}</span><a data-a="close" title="Back to the paper">${icon("x")}</a>`
     : state === "error" ? `Could not typeset the changes${HI.diffMsg ? ": " + esc(HI.diffMsg) : ""}<span class="m">· showing where they are on the paper</span><a data-a="retry">Try again</a>`
-    : `Showing the paper: Claude edited it<a data-a="back">Back to the changes</a>`;
+    : `Showing the edited paper<a data-a="back">Back to the changes</a>`;
 }
 $("#diffbar").onclick = e => {
   const a = e.target.closest("[data-a]"); if (!a) return;
