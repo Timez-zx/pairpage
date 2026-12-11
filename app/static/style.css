@@ -76,9 +76,10 @@ body.noside #side { display: none; }
 .stabs button:hover { color: var(--text); background: var(--hover); }
 .stabs button.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .stabs .cnt { font-size: 10px; min-width: 16px; height: 16px; line-height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; }
-.view { flex: 1; overflow: auto; padding: 6px 6px 14px; min-height: 0; }
+.view { flex: 1; overflow: auto; overflow-x: hidden; padding: 6px 6px 14px; min-height: 0; }   /* a narrow sidebar clips, never scrolls sideways */
 .vh { display: flex; align-items: center; gap: 6px; padding: 10px 8px 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; color: var(--faint); }
-.vh .act { margin-left: auto; display: flex; gap: 4px; }
+.vh .act { margin-left: auto; display: flex; gap: 4px; flex: none; }
+.vh .vl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* in a narrow sidebar the label gives way, not the buttons */
 .empty { padding: 6px 10px 10px; color: var(--faint); font-size: 12px; line-height: 1.5; }
 .row { display: flex; align-items: center; gap: 6px; min-height: 27px; padding: 0 8px 0 calc(8px + var(--d, 0) * 14px); border-radius: 6px;
   color: var(--muted); cursor: pointer; white-space: nowrap; user-select: none; }

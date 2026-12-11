@@ -300,15 +300,18 @@ addEventListener("keydown", e => {
 });
 addEventListener("beforeunload", e => { if ([...files.values()].some(isDirty)) { e.preventDefault(); e.returnValue = ""; } });
 
-/* ---------------- sidebar width: drag its edge (the editor's five tabs need 248px; the reader's notes can be narrower) ---------------- */
-const sideEl = $("#side"), SIDE_MIN = READER ? 200 : 248;
+/* ---------------- sidebar width: drag its edge, as narrow as you like; let go under 40px and it folds away (⌘B or a button brings it back) ---------------- */
+const sideEl = $("#side"), SIDE_FOLD = 40;
 { const w = store.get("sidew", null); if (w) sideEl.style.width = w + "px"; }
 $("#sidegrip").addEventListener("mousedown", e => {
   e.preventDefault(); $("#sidegrip").classList.add("drag");
-  const left = sideEl.getBoundingClientRect().left;
-  const move = ev => { sideEl.style.width = Math.round(Math.max(SIDE_MIN, Math.min(innerWidth * 0.6, ev.clientX - left))) + "px"; };
+  const left = sideEl.getBoundingClientRect().left, was = sideEl.style.width;
+  const move = ev => { sideEl.style.width = Math.round(Math.max(0, Math.min(innerWidth * 0.6, ev.clientX - left))) + "px"; };
   const up = () => { removeEventListener("mousemove", move); removeEventListener("mouseup", up); $("#sidegrip").classList.remove("drag");
-    store.set("sidew", sideEl.getBoundingClientRect().width); };
+    const w = sideEl.getBoundingClientRect().width;
+    if (w >= SIDE_FOLD) return store.set("sidew", w);
+    sideEl.style.width = parseFloat(was) >= SIDE_FOLD ? was : "";   // fold it, and reopen at the width it had
+    toggleSide(); };
   addEventListener("mousemove", move); addEventListener("mouseup", up);
 });
 $("#sidegrip").addEventListener("dblclick", () => { sideEl.style.width = ""; store.set("sidew", null); });

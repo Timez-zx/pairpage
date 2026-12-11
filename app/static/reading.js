@@ -249,7 +249,8 @@ function armed(key) {
 }
 function renderReading() {
   const v = $("#v-reading"); if (!v || v.hidden) return;
-  let html = `<div class="vh">${READER ? "PDFS" : "READING"}<span class="act"><button class="ib" data-a="pick" title="Open a PDF">${icon("plus")}</button></span></div>`;
+  let html = `<div class="vh"><span class="vl">${READER ? "PDFS" : "READING"}</span><span class="act"><button class="ib" data-a="pick" title="Open a PDF">${icon("plus")}</button>${READER
+    ? `<button class="ib" data-a="fold" title="Hide the sidebar (⌘B); the top-left button brings it back">${icon("fold")}</button>` : ""}</span></div>`;
   if (!RD.docs.length) html += `<div class="empty">Read a downloaded paper with Claude, in a tab of its own: drop its PDF here, click +, or give Claude its path.
     Select a passage to ask about it; Claude can mark passages with a note.</div>`;
   for (const d of RD.docs) {
@@ -261,7 +262,7 @@ function renderReading() {
         : `<button class="ib" data-rm="${d.id}" title="Remove it and its notes">${icon("trash")}</button>`}</span></div>`;
   }
   if (READER && RD.notes.length) {
-    html += `<div class="vh">NOTES FROM CLAUDE<span class="act">${isArmed("clear")
+    html += `<div class="vh"><span class="vl">NOTES FROM CLAUDE</span><span class="act">${isArmed("clear")
       ? `<button class="btn small danger" data-a="clear" title="Click again to remove them">Remove ${plural(RD.notes.length, "note")}?</button>`
       : `<button class="btn small" data-a="clear" title="Remove all of Claude's notes on this PDF">Remove all</button>`}</span></div>`;
     for (const nt of noteOrder()) {
@@ -277,6 +278,7 @@ function renderReading() {
 $("#v-reading").addEventListener("click", async e => {
   const a = e.target.closest("[data-a]"), rm = e.target.closest("[data-rm]"), doc = e.target.closest("[data-doc]"), n = e.target.closest("[data-n]");
   if (a && a.dataset.a === "pick") return $("#rdfile").click();
+  if (a && a.dataset.a === "fold") return toggleSide();
   if (a && a.dataset.a === "clear") {
     if (!armed("clear")) return;
     await postJSON("/read/unnote", { id: READER, all: true }).catch(() => {});
