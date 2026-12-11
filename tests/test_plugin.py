@@ -84,25 +84,25 @@ class PluginTest(unittest.TestCase):
 
     def test_packaged_workflow(self):
         archive = subprocess.check_output([sys.executable, ROOT / 'scripts/package_plugin.py'], text=True).strip()
-        with tempfile.TemporaryDirectory(prefix='texvibe release ') as tmp:
+        with tempfile.TemporaryDirectory(prefix='pairpage release ') as tmp:
             folder = Path(tmp).resolve()
             chat = folder / 'chat'
             chat.mkdir()
             with ZipFile(archive) as bundle:
                 bundle.extractall(folder)
-            plugin = folder / 'texvibe'
+            plugin = folder / 'pairpage'
             paper = plugin / 'example'
             main = paper / 'main.tex'
             env = dict(os.environ, XDG_CACHE_HOME=str(folder / 'cache'), CODEX_THREAD_ID='same-id', CODEX_HOME=str(folder / 'codex'),
                        PLUGIN_ROOT=str(plugin), CLAUDE_PLUGIN_ROOT=str(plugin))
             def cli(*args):
-                return subprocess.check_output([sys.executable, plugin / 'core/texvibe.py', *args],
+                return subprocess.check_output([sys.executable, plugin / 'core/pairpage.py', *args],
                                                env=env, cwd=folder, text=True, timeout=30)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 codex = pool.submit(cli, 'open', '--agent', 'codex', main)
                 claude = pool.submit(cli, 'open', '--agent', 'claude', '--session-id', 'same-id', main)
                 info, other = json.loads(codex.result()), json.loads(claude.result())
-            registry = folder / 'cache/texvibe/servers' / f"{info['port']}.json"
+            registry = folder / 'cache/pairpage/servers' / f"{info['port']}.json"
             pid = json.loads(registry.read_text())['pid']
             self.addCleanup(os.kill, pid, signal.SIGTERM)
             self.assertTrue(info['attached_to_chat'])

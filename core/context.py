@@ -4,7 +4,7 @@ import json, os, shlex, urllib.parse, urllib.request
 
 from paper import editors_for
 
-CLI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "texvibe.py")
+CLI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pairpage.py")
 
 
 def fetch(port, consume=False, consumer=None):
@@ -110,6 +110,6 @@ def context(cwd, consume=False, editors=None, edit_tool=None, consumer=None):
         if parts:
             lines.append("What the user has selected right now (it may or may not be what this message is about):")
             lines += parts
-        lines[0] = "[texvibe] " + lines[0]
+        lines[0] = "[pairpage] " + lines[0]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)

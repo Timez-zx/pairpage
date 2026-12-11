@@ -19,7 +19,7 @@ def build():
                 for folder in ('.claude-plugin', '.codex-plugin')}
     if len(versions) != 1:
         raise ValueError('Set the same release version in both plugin manifests.')
-    archive = ROOT / 'dist' / f'texvibe-{versions.pop()}.zip'
+    archive = ROOT / 'dist' / f'pairpage-{versions.pop()}.zip'
     files = []
     for pattern in SOURCES:
         matches = sorted(ROOT.glob(pattern))
@@ -29,7 +29,7 @@ def build():
     archive.parent.mkdir(exist_ok=True)
     with ZipFile(archive, 'w') as package:
         for file in files:
-            entry = ZipInfo('texvibe/' + file.relative_to(ROOT).as_posix())
+            entry = ZipInfo('pairpage/' + file.relative_to(ROOT).as_posix())
             entry.external_attr = 0o100644 << 16
             package.writestr(entry, file.read_bytes(), compress_type=ZIP_DEFLATED)
     return archive

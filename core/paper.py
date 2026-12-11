@@ -84,7 +84,7 @@ def exclude_locally(project, paths):
     if added:
         os.makedirs(os.path.dirname(excl), exist_ok=True)
         with open(excl, "a", encoding="utf-8") as f:
-            f.write("\n# texvibe (machine-local)\n" + "\n".join(added) + "\n")
+            f.write("\n# pairpage (machine-local)\n" + "\n".join(added) + "\n")
     return added
 
 

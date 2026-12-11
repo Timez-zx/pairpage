@@ -15,7 +15,7 @@ HOSTS = os.path.join(ROOT, "hosts")
 
 
 class Host:
-    """An agent texvibe works with. The defaults suit an agent with no hooks, which runs the CLI itself."""
+    """An agent pairpage works with. The defaults suit an agent with no hooks, which runs the CLI itself."""
 
     name = "text"
     edit_tool = None   # the agent's tool for editing files, named in the context; None: tell it to run `mark FILE`

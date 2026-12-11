@@ -1,39 +1,63 @@
-# texvibe
+# pairpage
 
-Write a LaTeX paper with OpenCode, Claude Code or Codex. The source and a live PDF sit side by side. Select text on the PDF and ask the agent about it in chat. Review suggested edits and accept or reject them.
+Get on the same page with your coding agent.
+
+pairpage opens a local file in your browser, beside your chat with Claude Code, Codex or OpenCode. The agent sees what you are looking at and what you select. You see every change it makes, and accept or reject each one.
+
+- **Point instead of pasting.** Select a passage, or box a figure, then write in chat. The selection goes with your message, with its file, line and page.
+- **Review every edit.** A change the agent makes shows up as a suggestion, with the text before and after. Accept or reject it; the agent hears your decision with your next message.
+- **Read together.** Open a PDF in a reader tab. Ask about what you select, and have the agent mark the passages worth reading, each with a note.
+- **Local, for any agent.** The server listens on 127.0.0.1 and your files stay on your computer. The core is a small command line that names no agent; each agent plugs in through a thin adapter.
+
+**What it opens today:** LaTeX projects, with the source beside a live PDF, and PDFs to read and annotate. The aim is any local file you edit or read with an agent; more file types are planned.
+
+pairpage was formerly called texvibe: see [Upgrading from texvibe](#upgrading-from-texvibe).
 
 ## Install
 
-Needs Python 3 and TeX with `latexmk`. Use it on your own computer, not over SSH.
+Needs Python 3 and, for LaTeX projects, TeX with `latexmk`. Use it on your own computer, not over SSH.
 
 **Claude Code**
 
 ```sh
-claude plugin marketplace add Timez-zx/texvibe
-claude plugin install texvibe@texvibe
+claude plugin marketplace add Timez-zx/pairpage
+claude plugin install pairpage@pairpage
 ```
 
-Then run `/texvibe:open` in a new session.
+Then run `/pairpage:open` in a new session.
 
 **Codex**
 
 ```sh
-codex plugin marketplace add Timez-zx/texvibe
-codex plugin add texvibe@texvibe
+codex plugin marketplace add Timez-zx/pairpage
+codex plugin add pairpage@pairpage
 ```
 
-Trust the two texvibe hooks in `/hooks`, then ask “Use texvibe to open paper.tex” in a new chat. Allow the editor to run outside the sandbox.
+Trust the two pairpage hooks in `/hooks`, then ask “Use pairpage to open paper.tex” in a new chat. Allow the editor to run outside the sandbox.
 
 **OpenCode**
 
 ```sh
-git clone https://github.com/Timez-zx/texvibe.git ~/texvibe
-mkdir -p ~/.config/opencode/skills && ln -s ~/texvibe/skills/open ~/.config/opencode/skills/
+git clone https://github.com/Timez-zx/pairpage.git ~/pairpage
+mkdir -p ~/.config/opencode/skills && ln -s ~/pairpage/skills/open ~/.config/opencode/skills/
 ```
 
-Then ask “Use texvibe to open paper.tex”, and open the URL it returns.
+Then ask “Use pairpage to open paper.tex”, and open the URL it returns.
 
 **Developing:** `claude --plugin-dir "$PWD"`, or `codex plugin marketplace add .` from the checkout.
+
+### Upgrading from texvibe
+
+The plugin has a new name, so remove the old one and install pairpage as above. In Claude Code:
+
+```sh
+claude plugin uninstall texvibe@texvibe
+claude plugin marketplace remove texvibe
+```
+
+- `/texvibe:open` is now `/pairpage:open`, and the command line is `core/pairpage.py`.
+- The first time pairpage opens a project, it moves that project's `.texvibe/` folder (the PDFs you read and their notes) to `.pairpage/`.
+- Close editors started by texvibe first: pairpage does not see them.
 
 ## Use
 
@@ -58,17 +82,17 @@ To try it, open `example/main.tex`.
 
 ## How it works
 
-- **`core/serve.py`** serves the page and rebuilds with latexmk whenever a file changes. It also answers SyncTeX lookups and registers itself in `~/.cache/texvibe/servers/`.
-- **Layout:** `core/` is the editor and its CLI, `core/texvibe.py`, and names no agent; a test keeps it that way. Everything specific to one agent is in `hosts/<agent>/`: an `adapter.py` (the interface is in `core/hostapi.py`) and, for agents with hooks, its `hooks.json`. The plugin manifests stay where each client looks for them: `.claude-plugin/` for Claude Code; `.codex-plugin/` and `.agents/plugins/` for Codex. All three agents share `skills/open/`.
-- **Suggestions:** an edit hook runs `texvibe.py mark --hook --agent AGENT`; the agent's adapter reads the files it wrote from the hook's event (Edit and Write for Claude Code, `apply_patch` for Codex). Codex fires no hook for `apply_patch` run as a shell command, so the editor also follows each Codex chat's session log (`hosts/codex/session_log.py`) and marks the files its patches wrote. The editor checks the resulting file version before presenting the edit.
+- **`core/serve.py`** serves the page and rebuilds with latexmk whenever a file changes. It also answers SyncTeX lookups and registers itself in `~/.cache/pairpage/servers/`.
+- **Layout:** `core/` is the editor and its CLI, `core/pairpage.py`, and names no agent; a test keeps it that way. Everything specific to one agent is in `hosts/<agent>/`: an `adapter.py` (the interface is in `core/hostapi.py`) and, for agents with hooks, its `hooks.json`. The plugin manifests stay where each client looks for them: `.claude-plugin/` for Claude Code; `.codex-plugin/` and `.agents/plugins/` for Codex. All three agents share `skills/open/`.
+- **Suggestions:** an edit hook runs `pairpage.py mark --hook --agent AGENT`; the agent's adapter reads the files it wrote from the hook's event (Edit and Write for Claude Code, `apply_patch` for Codex). Codex fires no hook for `apply_patch` run as a shell command, so the editor also follows each Codex chat's session log (`hosts/codex/session_log.py`) and marks the files its patches wrote. The editor checks the resulting file version before presenting the edit.
 - **Chat context** includes selections, build errors and review decisions. Each client binds a chat to its last explicitly opened paper, including papers outside the working directory. Unbound legacy sessions use project-directory discovery. Each chat receives its own review updates.
 - **History:** read-only `git log`, `git reflog` and `git show` in the paper folder; the section names come from git's TeX hunk headers (`core/tex.gitattributes`). Each change is placed in the current text by diffing the commit's version against it; a change whose lines were rewritten later says so. The typeset changes come from `latexdiff --flatten` run on the two versions in a temporary folder, built with latexmk and kept per range, so a range opens instantly the second time.
-- **Reading:** `texvibe.py read PAPER.pdf` copies a PDF in and prints its reader's URL, `/read/<id>`. The reader saves the PDF's text, page by page, for the assistant to read, and tells the server what is selected; the prompt hook passes that on, and says which tab, the paper or the reader, the user used last. `texvibe.py note` adds a note; the reader finds the quoted words in the PDF's text and highlights them.
+- **Reading:** `pairpage.py read PAPER.pdf` copies a PDF in and prints its reader's URL, `/read/<id>`. The reader saves the PDF's text, page by page, for the assistant to read, and tells the server what is selected; the prompt hook passes that on, and says which tab, the paper or the reader, the user used last. `pairpage.py note` adds a note; the reader finds the quoted words in the PDF's text and highlights them.
 - **macOS:** when the paper is in a folder macOS keeps apps out of, such as ~/Documents, Claude starts the editor from its shell instead of through the app.
 - **Files it writes in your project:**
   - `.claude/launch.json`: the server configuration.
   - `<paper>/.editor-state.json`: what you are looking at.
-  - `<paper>/.texvibe/reading/`: PDFs opened for reading, their text and reading notes.
+  - `<paper>/.pairpage/reading/`: PDFs opened for reading, their text and reading notes.
 
   All are added to `.git/info/exclude`, never to a tracked file.
 
@@ -77,18 +101,18 @@ To try it, open `example/main.tex`.
 Any agent that can run a command can use the core:
 
 ```bash
-python3 core/texvibe.py serve [main.tex]    # run the editor in this terminal
-python3 core/texvibe.py mark FILE           # after the agent edits FILE: show the change as a suggestion
-python3 core/texvibe.py selection           # print what is selected, with file:line
-python3 core/texvibe.py read PAPER.pdf      # open another PDF to read with the user; prints its reader's URL
-python3 core/texvibe.py note --page N --quote "words" --note "why"   # highlight a passage of it, with a note
+python3 core/pairpage.py serve [main.tex]    # run the editor in this terminal
+python3 core/pairpage.py mark FILE           # after the agent edits FILE: show the change as a suggestion
+python3 core/pairpage.py selection           # print what is selected, with file:line
+python3 core/pairpage.py read PAPER.pdf      # open another PDF to read with the user; prints its reader's URL
+python3 core/pairpage.py note --page N --quote "words" --note "why"   # highlight a passage of it, with a note
 ```
 
 Without `mark`, a change on disk loads without review. For an agent that can't run a command after each edit, start the editor with `serve --review-all`; then every change on disk becomes a suggestion.
 
 ## Package and test
 
-From a source checkout, run `python3 scripts/package_plugin.py` to build `dist/texvibe-VERSION.zip`. The archive includes both native plugin manifests, their local marketplace entries, the shared editor, the skill, and the example paper. Extract it and run the installation commands above from its `texvibe/` folder.
+From a source checkout, run `python3 scripts/package_plugin.py` to build `dist/pairpage-VERSION.zip`. The archive includes both native plugin manifests, their local marketplace entries, the shared editor, the skill, and the example paper. Extract it and run the installation commands above from its `pairpage/` folder.
 
 Run `python3 -m unittest discover -s tests -v` with local TeX and loopback access. The integration test unpacks the release in a temporary project, starts both clients' launch paths, and exercises the hook commands with representative host events.
 

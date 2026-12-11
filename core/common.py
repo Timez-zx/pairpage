@@ -1,8 +1,8 @@
-"""Shared by serve.py and texvibe.py: where running editors register, the TeX search path, free ports."""
+"""Shared by serve.py and pairpage.py: where running editors register, the TeX search path, free ports."""
 import errno, glob, json, os, socket, tempfile
 
 # Each running editor writes <port>.json here so prompt hooks can find the editor for their project.
-REG_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "texvibe", "servers")
+REG_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "pairpage", "servers")
 FIRST_PORT = 5190
 
 

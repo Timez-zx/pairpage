@@ -1,11 +1,11 @@
 {
-  "name": "texvibe",
+  "name": "pairpage",
   "version": "0.3.0",
-  "description": "Read and annotate local PDFs, edit LaTeX with a live preview, and review suggested changes.",
+  "description": "Get on the same page with your agent: it sees what you select, and you accept or reject each edit. For LaTeX papers with a live PDF, and PDFs to read and annotate.",
   "skills": "./skills/",
   "hooks": "./hosts/codex/hooks.json",
   "interface": {
-    "displayName": "texvibe",
+    "displayName": "pairpage",
     "shortDescription": "Select a passage in a live PDF and revise it in Codex."
   }
 }

@@ -1,8 +1,8 @@
 // Reading: a PDF from elsewhere, such as a downloaded paper, read together with your assistant in a page of its own, the reader
 // (/read/<id>: this page with no paper beside it, READER is its id). What you select on it reaches the agent as a selection
-// on the paper does; the agent marks passages with a note (texvibe.py note), shown as highlights that open a card. Its sidebar
+// on the paper does; the agent marks passages with a note (pairpage.py note), shown as highlights that open a card. Its sidebar
 // lists the PDFs read in this project; a PDF dropped on the paper editor opens in a reader tab of its own. The server
-// keeps the copies and the notes (.texvibe/reading/ in the paper folder).
+// keeps the copies and the notes (.pairpage/reading/ in the paper folder).
 const RD = { docs: [], name: null, notes: [], rev: 0, cur: null, card: null, placed: "", texted: false, loaded: false, arm: null };
 const isReadId = id => typeof id === "string" && id.startsWith("read:");
 const readingShown = () => !!READER && isReadId(PV.shown);
@@ -81,7 +81,7 @@ function readBar() {   // the reader's top bar names its PDF, where the editor n
   document.title = RD.name + " — reading";
 }
 
-/* ---------------- opening a PDF: drop it, pick it, or the agent runs `texvibe.py read` ---------------- */
+/* ---------------- opening a PDF: drop it, pick it, or the agent runs `pairpage.py read` ---------------- */
 function openReader(id) {   // its own tab from the paper editor; this tab from a reader
   if (READER) { location.href = readerUrl(id); return; }
   if (!window.open(readerUrl(id), "_blank")) toast("The browser blocked a new tab: the reader is at " + location.origin + readerUrl(id));
@@ -164,7 +164,7 @@ function drawNotes() {
       pct(e, p, 6, 6 + 14 * k, 18, 18 + 14 * k); p.note.appendChild(e);
     }
   }
-  const k = JSON.stringify(found);   // tell the server where they are, for `texvibe.py note`
+  const k = JSON.stringify(found);   // tell the server where they are, for `pairpage.py note`
   if (k !== RD.placed) { RD.placed = k; postJSON("/read/placed", { id: READER, found }).catch(() => {}); }
 }
 pagesEl.addEventListener("click", e => {

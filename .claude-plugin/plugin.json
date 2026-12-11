@@ -1,19 +1,21 @@
 {
-  "name": "texvibe",
+  "name": "pairpage",
   "version": "0.3.0",
-  "description": "Read and annotate local PDFs, edit LaTeX with a live preview, and review suggested changes.",
+  "description": "Get on the same page with your agent: it sees what you select, and you accept or reject each edit. For LaTeX papers with a live PDF, and PDFs to read and annotate.",
   "author": {
     "name": "Timez-zx"
   },
-  "homepage": "https://github.com/Timez-zx/texvibe",
-  "repository": "https://github.com/Timez-zx/texvibe",
+  "homepage": "https://github.com/Timez-zx/pairpage",
+  "repository": "https://github.com/Timez-zx/pairpage",
   "keywords": [
+    "agent",
+    "pairing",
+    "review",
     "latex",
-    "paper",
-    "writing",
     "pdf",
     "editor",
-    "review"
+    "paper",
+    "writing"
   ],
   "license": "MIT",
   "hooks": "./hosts/claude/hooks.json"

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""texvibe command line. Agent-neutral: any agent (or person) that can run a command can use it.
+"""pairpage command line. Agent-neutral: any agent (or person) that can run a command can use it.
 
-  texvibe.py open --agent AGENT [MAIN.tex]      start or reuse the editor in the background and attach it to this chat;
+  pairpage.py open --agent AGENT [MAIN.tex]      start or reuse the editor in the background and attach it to this chat;
                                                 prints JSON with its url
-  texvibe.py serve [MAIN.tex] [--project DIR] [--review-all]
+  pairpage.py serve [MAIN.tex] [--project DIR] [--review-all]
                                                 run the editor in this terminal instead; --review-all turns every
                                                 change on disk into a suggestion, for agents that can't run `mark`
-  texvibe.py mark FILE...                       tell open editors that the agent just wrote FILE, so its change
+  pairpage.py mark FILE...                       tell open editors that the agent just wrote FILE, so its change
                                                 shows as a suggestion (other changes on disk load directly)
-  texvibe.py mark --hook --agent AGENT          the same, as an edit hook (the agent's event on stdin)
-  texvibe.py selection [--cwd DIR] [--main MAIN.tex]  read the current editor or PDF reader selection
-  texvibe.py hook --agent AGENT                 prompt hook: the same, as context for the agent (event on stdin)
-  texvibe.py read PAPER.pdf                     copy another PDF (a downloaded paper) in to read with the user; prints its reader's URL
-  texvibe.py note --page N --quote "words" --note "why"
+  pairpage.py mark --hook --agent AGENT          the same, as an edit hook (the agent's event on stdin)
+  pairpage.py selection [--cwd DIR] [--main MAIN.tex]  read the current editor or PDF reader selection
+  pairpage.py hook --agent AGENT                 prompt hook: the same, as context for the agent (event on stdin)
+  pairpage.py read PAPER.pdf                     copy another PDF (a downloaded paper) in to read with the user; prints its reader's URL
+  pairpage.py note --page N --quote "words" --note "why"
                                                 mark a passage of that PDF with a note: the editor highlights the quoted words
 
 AGENT is an adapter in hosts/ (see core/hostapi.py), or "text" for plain output; adapters may add commands.
@@ -65,7 +65,7 @@ def mark(args):
     paths = list(args.files)
     if args.hook:
         if not args.agent:
-            sys.exit("texvibe: mark --hook needs --agent, to read that agent's edit event")
+            sys.exit("pairpage: mark --hook needs --agent, to read that agent's edit event")
         payload = chats.read_event(sys.stdin)
         paths += hostapi.load(args.agent).edited_files(payload)
         base = payload.get("cwd") or os.getcwd()
@@ -85,13 +85,13 @@ def editor_here(cwd, main=None):
     if main:
         editor = editor_for(os.path.realpath(os.path.join(cwd or os.getcwd(), main)))
         if not editor:
-            sys.exit(f"texvibe: no open editor for {main}")
+            sys.exit(f"pairpage: no open editor for {main}")
         return editor
     es = editors_for(cwd or os.getcwd())
     if not es:
-        sys.exit("texvibe: no open editor for this folder")
+        sys.exit("pairpage: no open editor for this folder")
     if len(es) > 1:
-        sys.exit("texvibe: several editors match this folder; pass --main PATH")
+        sys.exit("pairpage: several editors match this folder; pass --main PATH")
     return es[0]
 
 
@@ -120,13 +120,13 @@ def read(args):
             if not building_this_pdf or (data.startswith(b"%PDF-") and data.rstrip().endswith(b"%%EOF")):
                 break
             if time.monotonic() >= deadline:
-                sys.exit("texvibe: no complete compiled PDF yet; check the editor's build log")
+                sys.exit("pairpage: no complete compiled PDF yet; check the editor's build log")
             time.sleep(0.2)
     except OSError as x:
-        sys.exit(f"texvibe: cannot read {args.pdf}: {x.strerror}")
+        sys.exit(f"pairpage: cannot read {args.pdf}: {x.strerror}")
     r = call(e["port"], "/read/upload?name=" + urllib.parse.quote(os.path.basename(args.pdf)), raw=data, ctype="application/pdf")
     if r.get("error"):
-        sys.exit("texvibe: " + r["error"])
+        sys.exit("pairpage: " + r["error"])
     txt = os.path.join(e["paper"], os.path.splitext(r["path"])[0] + ".txt")
     print(json.dumps({"id": r["id"], "name": r["name"], "url": f"http://localhost:{e['port']}{r['url']}", "pdf": os.path.join(e["paper"], r["path"]),
                       "text": txt, "textReady": os.path.exists(txt),
@@ -139,7 +139,7 @@ def note(args):
     e = editor_here(args.cwd, args.main)
     r = call(e["port"], "/read/note", {"id": args.doc, "page": args.page, "quote": args.quote, "note": args.note})
     if r.get("error"):
-        sys.exit("texvibe: " + r["error"])
+        sys.exit("pairpage: " + r["error"])
     n, found = r["n"], None
     for _ in range(20):   # its reader places it on its next poll, if one is open
         time.sleep(0.25)
@@ -163,7 +163,7 @@ def selection(args):
     cwd = args.cwd or os.getcwd()
     editors = [editor_here(cwd, args.main)] if args.main else None
     ctx = context(cwd, editors=editors)
-    print(ctx or "texvibe: no open editor sharing context")
+    print(ctx or "pairpage: no open editor sharing context")
 
 
 def hook(args):
@@ -188,7 +188,7 @@ def hook(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="texvibe", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="pairpage", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     agents = hostapi.names()
     for name in ("serve", "open"):

@@ -1,4 +1,4 @@
-# texvibe passes this to git (core.attributesFile) so the history list can name the \section each change is in
+# pairpage passes this to git (core.attributesFile) so the history list can name the \section each change is in
 *.tex diff=tex
 *.sty diff=tex
 *.cls diff=tex

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/core/texvibe.py\" hook --agent claude",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/core/pairpage.py\" hook --agent claude",
             "timeout": 5
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/core/texvibe.py\" mark --hook --agent claude",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/core/pairpage.py\" mark --hook --agent claude",
             "timeout": 5
           }
         ]

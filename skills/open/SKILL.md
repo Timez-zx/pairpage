@@ -1,11 +1,11 @@
 ---
 name: open
-description: Open texvibe to edit a local LaTeX paper with a live PDF, review edits, or read and annotate a PDF alongside the paper. Use when the user asks for texvibe or refers to its PDF selections.
+description: Open pairpage to edit a local LaTeX paper with a live PDF, review edits, or read and annotate a PDF alongside the paper. Use when the user asks for pairpage (formerly texvibe) or refers to its PDF selections.
 ---
 
-# Open texvibe
+# Open pairpage
 
-Resolve this skill directory to its physical path (follow symlinks), then locate `../../core/texvibe.py` relative to that directory. Run in the user's project, or pass the absolute main TeX path. A missing main argument triggers discovery; exit code 3 lists candidate documents.
+Resolve this skill directory to its physical path (follow symlinks), then locate `../../core/pairpage.py` relative to that directory. Run in the user's project, or pass the absolute main TeX path. A missing main argument triggers discovery; exit code 3 lists candidate documents.
 
 ## Start or reuse the editor
 

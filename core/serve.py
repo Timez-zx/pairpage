@@ -1,4 +1,5 @@
-"""texvibe: live LaTeX editor + PDF preview in one page, for writing a paper with an AI agent.
+"""pairpage: a local page where you and an AI agent work on the same file. Today it is a live LaTeX editor
+with its PDF preview, and a reader for other PDFs.
 
 A watcher runs latexmk whenever any file in the paper folder changes on disk (saved from the page,
 from an editor, or by the agent); latexmk's exit code says whether the build failed. The page reloads
@@ -344,7 +345,7 @@ def hist_diff(q):
 # ---- the changes typeset into the PDF (latexdiff): removed words struck through in red, added ones underlined in
 # green. Built outside the paper folder, cached per range (and per DIFF_STYLE: bump it when restyle() changes).
 DIFF_STYLE = 2
-DIFF_ROOT = os.path.join(tempfile.gettempdir(), "texvibe-diff", hashlib.sha1(PAPER.encode()).hexdigest()[:10] + f"-v{DIFF_STYLE}")
+DIFF_ROOT = os.path.join(tempfile.gettempdir(), "pairpage-diff", hashlib.sha1(PAPER.encode()).hexdigest()[:10] + f"-v{DIFF_STYLE}")
 DIFF_KEY = re.compile(r"^[0-9a-f]{40}-[0-9a-f]{40}$")
 DIFF_KEEP = 12
 diff_locks = collections.defaultdict(threading.Lock)
@@ -450,9 +451,9 @@ def hist_pdf(q):
 
 # ---- Reading: a PDF from elsewhere, such as a downloaded paper, read together with the agent in a page of its own,
 # the reader (/read/<id>). The user's selection on it reaches the agent like a selection on the paper; the agent marks
-# passages with a note (texvibe.py note), which the reader shows as highlights. Each PDF is copied to <paper>/.texvibe/reading/<id>.pdf, its
-# notes to <id>.json (id: a hash of the content, so a re-downloaded copy keeps its notes); .texvibe/ is kept out of git.
-READ_DIR = os.path.join(PAPER, ".texvibe", "reading")
+# passages with a note (pairpage.py note), which the reader shows as highlights. Each PDF is copied to <paper>/.pairpage/reading/<id>.pdf, its
+# notes to <id>.json (id: a hash of the content, so a re-downloaded copy keeps its notes); .pairpage/ is kept out of git.
+READ_DIR = os.path.join(PAPER, ".pairpage", "reading")
 READ_ID = re.compile(r"^[0-9a-f]{12}$")
 READ_PAGE = re.compile(r"^/read/[0-9a-f]{12}$")
 READ_MAX = 200 << 20
@@ -481,24 +482,36 @@ def read_docs():
 
 
 def exclude_reading():
-    """List .texvibe/ in .git/info/exclude (never in a tracked file), once."""
+    """List .pairpage/ in .git/info/exclude (never in a tracked file), once."""
     r = subprocess.run(["git", "-C", PAPER, "rev-parse", "--git-path", "info/exclude"], capture_output=True, text=True)
     if r.returncode:
         return
     excl = r.stdout.strip()
     excl = excl if os.path.isabs(excl) else os.path.join(PAPER, excl)
     try:
-        if ".texvibe/" in open(excl, encoding="utf-8").read().split():
+        if ".pairpage/" in open(excl, encoding="utf-8").read().split():
             return
     except OSError:
         pass
     os.makedirs(os.path.dirname(excl), exist_ok=True)
     with open(excl, "a", encoding="utf-8") as f:
-        f.write("\n# texvibe: PDFs opened for reading, and their notes (machine-local)\n.texvibe/\n")
+        f.write("\n# pairpage: PDFs opened for reading, and their notes (machine-local)\n.pairpage/\n")
+
+
+def adopt_old_folder():
+    """pairpage was formerly called texvibe: take over the reading PDFs and notes it kept in <paper>/.texvibe/."""
+    new, old = os.path.dirname(READ_DIR), os.path.join(PAPER, ".texvibe")
+    if not os.path.isdir(old) or os.path.lexists(new):
+        return
+    try:
+        os.rename(old, new)
+    except OSError:
+        return
+    exclude_reading()   # before anything else, so the moved PDFs never show up as untracked files
 
 
 def read_add(data, name):
-    """Copy a PDF in for reading; it becomes the one read last (where `texvibe.py note` writes)."""
+    """Copy a PDF in for reading; it becomes the one read last (where `pairpage.py note` writes)."""
     if len(data) > READ_MAX or not data.startswith(b"%PDF"):
         return {"error": "that is not a PDF"}
     i = hashlib.sha1(data).hexdigest()[:12]
@@ -716,7 +729,7 @@ class H(http.server.BaseHTTPRequestHandler):
 
     def reading_post(self, act, q):
         n = int(self.headers.get("Content-Length", 0))
-        if act == "upload":   # the PDF itself (dropped on the page, or sent by `texvibe.py read`)
+        if act == "upload":   # the PDF itself (dropped on the page, or sent by `pairpage.py read`)
             if n > READ_MAX:
                 return {"error": "that PDF is too large"}
             return read_add(self.rfile.read(n), q.get("name"))
@@ -742,7 +755,7 @@ class H(http.server.BaseHTTPRequestHandler):
             with open(os.path.join(READ_DIR, i + ".txt"), "w", encoding="utf-8") as f:
                 f.write(str(b.get("text") or ""))
             return {"ok": True}
-        if act == "placed":   # where the page found each note's words (0: not found), for `texvibe.py note` to report
+        if act == "placed":   # where the page found each note's words (0: not found), for `pairpage.py note` to report
             i = b.get("id")
             if READ_ID.match(str(i or "")):
                 reading["found"][i] = {str(k): v for k, v in (b.get("found") or {}).items()}
@@ -779,20 +792,21 @@ def register():
 
 
 if not os.path.isfile(os.path.join(PAPER, MAIN)):
-    sys.exit(f"texvibe: no {MAIN} in {PAPER}")
+    sys.exit(f"pairpage: no {MAIN} in {PAPER}")
 try:
     with open(os.path.join(PAPER, MAIN), "rb"):
         pass
 except PermissionError:
     # macOS privacy protection can block an app-started process from folders such as ~/Documents.
-    sys.exit(f"texvibe: cannot read {PAPER}: macOS blocked this process; start the editor from the session's shell instead")
+    sys.exit(f"pairpage: cannot read {PAPER}: macOS blocked this process; start the editor from the session's shell instead")
 try:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), H)  # local only: reach it through the app or a tunnel
 except OSError as e:
-    sys.exit(f"texvibe: port {PORT} is busy ({e.strerror}); pass another port")
+    sys.exit(f"pairpage: port {PORT} is busy ({e.strerror}); pass another port")
+adopt_old_folder()
 register()
 threading.Thread(target=watch, daemon=True).start()
-print(f"texvibe: editing {PAPER}/{MAIN} at http://localhost:{PORT}", flush=True)
+print(f"pairpage: editing {PAPER}/{MAIN} at http://localhost:{PORT}", flush=True)
 try:
     server.serve_forever()
 except KeyboardInterrupt:

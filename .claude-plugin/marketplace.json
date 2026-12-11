@@ -1,12 +1,12 @@
 {
-  "name": "texvibe",
+  "name": "pairpage",
   "owner": { "name": "Timez-zx" },
-  "metadata": { "description": "Local LaTeX editing and PDF annotation with texvibe." },
+  "metadata": { "description": "pairpage: work on a local file with your agent, on the same page." },
   "plugins": [
     {
-      "name": "texvibe",
+      "name": "pairpage",
       "source": "./",
-      "description": "Read and annotate PDFs and review LaTeX edits alongside your chat."
+      "description": "Your agent sees what you select, and you review each edit. LaTeX with a live PDF, and PDFs to read and annotate."
     }
   ]
 }

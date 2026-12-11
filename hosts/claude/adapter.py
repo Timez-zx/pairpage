@@ -56,7 +56,7 @@ def setup(args):
         try:
             data = json.load(open(path, encoding="utf-8"))
         except ValueError:
-            fail(f"{path} is not plain JSON (comments?); fix it or add the texvibe configuration by hand")
+            fail(f"{path} is not plain JSON (comments?); fix it or add the pairpage configuration by hand")
     cfgs = data.setdefault("configurations", [])
     mine = next((c for c in cfgs if ours(c, paper, main)), None)
     others = [c for c in cfgs if c is not mine]
@@ -71,10 +71,10 @@ def setup(args):
         name = mine["name"]
     else:
         names = {c.get("name") for c in others}
-        name = "texvibe" if "texvibe" not in names else f"texvibe-{os.path.basename(paper)}"
+        name = "pairpage" if "pairpage" not in names else f"pairpage-{os.path.basename(paper)}"
         k = 2
         while name in names:
-            name, k = f"texvibe-{os.path.basename(paper)}-{k}", k + 1
+            name, k = f"pairpage-{os.path.basename(paper)}-{k}", k + 1
         mine = {"name": name}
         cfgs.append(mine)
     mine.update(runtimeExecutable=sys.executable or "python3", runtimeArgs=[SERVE, paper, main, str(port)], port=port)
