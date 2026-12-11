@@ -111,6 +111,7 @@ function showView(v) {
   store.set("view", v);
   if (v === "outline") renderOutline();
   if (v === "review") renderReview();
+  if (v === "reading") renderReading();
 }
 document.querySelectorAll(".stabs button").forEach(b => b.onclick = () => showView(b.dataset.view));
 function openReview() { if (document.body.classList.contains("noside")) toggleSide(); showView("review"); }
@@ -215,6 +216,7 @@ async function poll() {
       }
     }
     renderBuild(s);
+    readingStatus(s.reading);
     if (s.mtime && s.mtime !== pdfMtime && !loadingPdf) { pdfMtime = s.mtime; loadRefs(); if (!PV.src) await loadPdf(); }   // History's diff PDF stays up
   } catch (e) { console.warn(e); const pill = $("#build"); pill.className = "pill err"; pill.innerHTML = icon("alert") + "Server not reachable"; }
   setTimeout(poll, 700);
@@ -231,7 +233,11 @@ function setShare(on) {
 }
 $("#share").onclick = () => setShare(!shareOn);
 function scheduleShare(ms = 500) { clearTimeout(shareT); shareT = setTimeout(shareState, ms); }
+// the tab in front is the one Claude hears about first (the paper editor or a reader), so say so when it comes forward
+addEventListener("focus", () => scheduleShare(50));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) scheduleShare(50); });
 function shareState() {
+  if (READER) return shareReading();
   if (!active) return;
   if (!shareOn) return postJSON("/state", { paused: true, time: nowISO() });
   const sel = ed.somethingSelected() ? ed.getSelection() : "", from = ed.getCursor("from"), to = ed.getCursor("to");
@@ -287,11 +293,25 @@ $("#helpbtn").onclick = e => { e.stopPropagation(); const h = $("#help"); h.styl
 document.addEventListener("click", e => { if (!e.target.closest("#help")) $("#help").style.display = "none"; });
 addEventListener("keydown", e => {
   const mod = e.metaKey || e.ctrlKey, inEditor = e.target.closest && e.target.closest(".CodeMirror, textarea, input");
-  if (mod && e.key.toLowerCase() === "p" && !inEditor) { e.preventDefault(); palette(); }
+  if (READER && mod && /^[ps]$/i.test(e.key)) e.preventDefault();   // the reader has no sources to open or save
+  else if (mod && e.key.toLowerCase() === "p" && !inEditor) { e.preventDefault(); palette(); }
   else if (mod && e.key.toLowerCase() === "s" && !inEditor) { e.preventDefault(); e.shiftKey ? saveAll() : save(); }
   else if (mod && e.key.toLowerCase() === "b" && !inEditor) { e.preventDefault(); toggleSide(); }
 });
 addEventListener("beforeunload", e => { if ([...files.values()].some(isDirty)) { e.preventDefault(); e.returnValue = ""; } });
+
+/* ---------------- sidebar width: drag its edge (the editor's five tabs need 248px; the reader's notes can be narrower) ---------------- */
+const sideEl = $("#side"), SIDE_MIN = READER ? 200 : 248;
+{ const w = store.get("sidew", null); if (w) sideEl.style.width = w + "px"; }
+$("#sidegrip").addEventListener("mousedown", e => {
+  e.preventDefault(); $("#sidegrip").classList.add("drag");
+  const left = sideEl.getBoundingClientRect().left;
+  const move = ev => { sideEl.style.width = Math.round(Math.max(SIDE_MIN, Math.min(innerWidth * 0.6, ev.clientX - left))) + "px"; };
+  const up = () => { removeEventListener("mousemove", move); removeEventListener("mouseup", up); $("#sidegrip").classList.remove("drag");
+    store.set("sidew", sideEl.getBoundingClientRect().width); };
+  addEventListener("mousemove", move); addEventListener("mouseup", up);
+});
+$("#sidegrip").addEventListener("dblclick", () => { sideEl.style.width = ""; store.set("sidew", null); });
 
 /* ---------------- split divider ---------------- */
 const edpane = $("#edpane");

@@ -14,6 +14,7 @@
   <button class="ib" id="tgside" title="Show or hide the sidebar (⌘B)"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
   <button class="ib" id="quick" title="Open a file (⌘P)"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
   <div id="title">Paper</div>
+  <div id="rtitle"></div>
   <div class="spacer"></div>
   <button id="revpill" class="pill rev" hidden title="Review Claude's edits (⌥] next)"></button>
   <div id="build" class="pill"><span class="spin"></span>Starting…</div>
@@ -29,11 +30,14 @@
       <button data-view="outline">Outline</button>
       <button data-view="review">Review <span class="cnt" id="rcnt" hidden></span></button>
       <button data-view="history">History</button>
+      <button data-view="reading" title="Read a downloaded paper with Claude, in a tab of its own">Reading</button>
     </div>
     <div class="view" id="v-files"><div class="vh">FILES</div><div id="tree"></div></div>
     <div class="view" id="v-outline" hidden></div>
     <div class="view" id="v-review" hidden></div>
     <div class="view" id="v-history" hidden></div>
+    <div class="view" id="v-reading" hidden></div>
+    <div id="sidegrip" title="Drag to resize · double-click for the default width"></div>
   </aside>
   <section id="edpane">
     <div id="tabs"></div>
@@ -97,6 +101,9 @@
   <div><span>Copy PDF text</span><span>drag, then <kbd>⌘C</kbd></span></div>
   <div><span>Ask Claude about a passage</span><span>select it, then write in chat</span></div>
   <div><span>Jump to the source line</span><span>double-click</span></div>
+  <h4>READING A PAPER WITH CLAUDE</h4>
+  <div><span>Read a downloaded paper in its own tab</span><span>drop its PDF on the PDF</span></div>
+  <div><span>Next / previous note from Claude</span><span><kbd>]</kbd> <kbd>[</kbd></span></div>
 </div>
 <div id="pal"><div class="box"><input id="palin" placeholder="Open a file…" autocomplete="off" spellcheck="false"><div id="pallist"></div></div></div>
 <div id="zoombox"></div>
@@ -123,6 +130,7 @@
 <script src="/static/viewer.js"></script>
 <script src="/static/writing.js"></script>
 <script src="/static/history.js"></script>
+<script src="/static/reading.js"></script>
 <script src="/static/main.js"></script>
 </body>
 </html>

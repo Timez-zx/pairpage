@@ -32,7 +32,7 @@ BUILD_JUNK = (".aux", ".log", ".fls", ".fdb_latexmk", ".out", ".toc", ".bbl", ".
 
 env = tex_env()
 build = {"running": False, "ok": True, "errors": [], "finished": 0}
-seen = {"page": 0.0}  # last /status poll: the page polls every 0.7 s, so this says whether it is open
+seen = {"page": 0.0, "state": 0.0}  # last /status poll (the page polls every 0.7 s, so this says whether it is open); last /state
 lock = threading.Lock()
 marks = {}  # source path -> hashes of the versions the agent wrote (from its edit hook)
 MARK_WAIT = 3.0  # seconds a fresh, unmarked change waits for the agent's mark before it counts as someone else's
@@ -163,7 +163,8 @@ def aux_refs():
 
 
 def status():
-    return {"mtime": os.path.getmtime(PDF) if os.path.exists(PDF) else 0, "sources": sources(), **build}
+    return {"mtime": os.path.getmtime(PDF) if os.path.exists(PDF) else 0, "sources": sources(), **build,
+            "reading": {"open": reading["open"], "rev": reading["rev"]}}
 
 
 def synctex(args, all_records=False):
@@ -419,6 +420,117 @@ def hist_pdf(q):
     return r
 
 
+# ---- Reading: a PDF from elsewhere, such as a downloaded paper, read together with the agent in a page of its own,
+# the reader (/read/<id>). The user's selection on it reaches the agent like a selection on the paper; the agent marks
+# passages with a note (texvibe.py note), which the reader shows as highlights. Each PDF is copied to <paper>/.texvibe/reading/<id>.pdf, its
+# notes to <id>.json (id: a hash of the content, so a re-downloaded copy keeps its notes); .texvibe/ is kept out of git.
+READ_DIR = os.path.join(PAPER, ".texvibe", "reading")
+READ_ID = re.compile(r"^[0-9a-f]{12}$")
+READ_PAGE = re.compile(r"^/read/[0-9a-f]{12}$")
+READ_MAX = 200 << 20
+read_lock = threading.Lock()
+# open: the PDF in the pane (None: the paper); rev: bumped on every change, for the page's poll;
+# found: per PDF, each note's page as the page placed it (0: its words are not in the PDF's text)
+reading = {"open": None, "rev": 1, "found": {}, "view": None, "seen": {}}   # open: the PDF read last; view: its reader's state; seen: readers' last polls
+
+
+def read_meta(i):
+    try:
+        with open(os.path.join(READ_DIR, i + ".json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def read_docs():
+    out = []
+    for f in os.listdir(READ_DIR) if os.path.isdir(READ_DIR) else []:
+        i = f[:-5]
+        if f.endswith(".json") and READ_ID.match(i) and os.path.exists(os.path.join(READ_DIR, i + ".pdf")):
+            m = read_meta(i) or {}
+            out.append({"id": i, "name": m.get("name") or i + ".pdf", "added": m.get("added", 0), "notes": len(m.get("notes") or [])})
+    return sorted(out, key=lambda d: -d["added"])
+
+
+def exclude_reading():
+    """List .texvibe/ in .git/info/exclude (never in a tracked file), once."""
+    r = subprocess.run(["git", "-C", PAPER, "rev-parse", "--git-path", "info/exclude"], capture_output=True, text=True)
+    if r.returncode:
+        return
+    excl = r.stdout.strip()
+    excl = excl if os.path.isabs(excl) else os.path.join(PAPER, excl)
+    try:
+        if ".texvibe/" in open(excl, encoding="utf-8").read().split():
+            return
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(excl), exist_ok=True)
+    with open(excl, "a", encoding="utf-8") as f:
+        f.write("\n# texvibe: PDFs opened for reading, and their notes (machine-local)\n.texvibe/\n")
+
+
+def read_add(data, name):
+    """Copy a PDF in for reading; it becomes the one read last (where `texvibe.py note` writes)."""
+    if len(data) > READ_MAX or not data.startswith(b"%PDF"):
+        return {"error": "that is not a PDF"}
+    i = hashlib.sha1(data).hexdigest()[:12]
+    with read_lock:
+        os.makedirs(READ_DIR, exist_ok=True)
+        exclude_reading()
+        p = os.path.join(READ_DIR, i + ".pdf")
+        if not os.path.exists(p):
+            with open(p + ".part", "wb") as f:
+                f.write(data)
+            os.replace(p + ".part", p)
+        m = read_meta(i) or {"notes": [], "next": 1}
+        m.update(name=os.path.basename(name or "") or m.get("name") or i + ".pdf", added=time.time())
+        write_json(os.path.join(READ_DIR, i + ".json"), m)
+        reading.update(open=i, rev=reading["rev"] + 1)
+    return {"id": i, "name": m["name"], "path": os.path.relpath(p, PAPER), "url": f"/read/{i}"}
+
+
+def read_change(i, fn):
+    """Apply fn to the notes file of PDF i, under the lock; returns fn's result or an error."""
+    if not READ_ID.match(i or ""):
+        return {"error": "no PDF is open for reading"}
+    with read_lock:
+        m = read_meta(i)
+        if m is None:
+            return {"error": "unknown PDF"}
+        r = fn(m)
+        write_json(os.path.join(READ_DIR, i + ".json"), m)
+        reading["rev"] += 1
+    return r
+
+
+def read_note(b):
+    quote, note = " ".join(str(b.get("quote") or "").split()), str(b.get("note") or "").strip()
+    page = int(b["page"]) if str(b.get("page") or "").isdigit() else None
+    if not quote and not page:
+        return {"error": "give the words to mark (quote) or at least a page"}
+
+    def add(m):
+        n = m.get("next", 1)
+        m.setdefault("notes", []).append({"n": n, "page": page, "quote": quote[:800], "note": note[:4000], "time": time.time()})
+        m["next"] = n + 1
+        return {"ok": True, "n": n}
+    i = b.get("id") or reading["open"]
+    r = read_change(i, add)
+    return dict(r, id=i) if r.get("ok") else r
+
+
+def read_info(i=None):
+    """A PDF (the one read last, by default) with its notes; each note says where its reader found it, when it has said."""
+    i = i if READ_ID.match(str(i or "")) else reading["open"]
+    m = read_meta(i) if i else None
+    found = reading["found"].get(i, {})
+    notes = [dict(x, found=found.get(str(x["n"]))) for x in (m or {}).get("notes") or []]
+    txt = os.path.join(READ_DIR, f"{i}.txt")
+    return {"docs": read_docs(), "open": i if m else None, "name": (m or {}).get("name"), "rev": reading["rev"],
+            "path": os.path.relpath(os.path.join(READ_DIR, i + ".pdf"), PAPER) if m else None,
+            "text": os.path.relpath(txt, PAPER) if m and os.path.exists(txt) else None, "notes": notes}
+
+
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -435,7 +547,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-        if u.path == "/":
+        if u.path == "/" or READ_PAGE.match(u.path):   # the paper editor, or the reader of one PDF (/read/<id>)
             self.send(open(os.path.join(HERE, "editor.html"), "rb").read(), "text/html; charset=utf-8")
         elif u.path.startswith("/static/"):
             p = os.path.realpath(os.path.join(STATIC, u.path[len("/static/"):]))
@@ -445,7 +557,10 @@ class H(http.server.BaseHTTPRequestHandler):
         elif u.path == "/pdf" and os.path.exists(PDF):
             self.send(open(PDF, "rb").read(), "application/pdf")
         elif u.path == "/status":
-            seen["page"] = time.time()
+            if READ_ID.match(q.get("read", "")):
+                reading["seen"][q["read"]] = time.time()   # a reader is open
+            else:
+                seen["page"] = time.time()
             self.send(status())
         elif u.path == "/selection":  # for Claude's prompt hook: what the user has selected, if the page is open
             st = read_state()
@@ -454,10 +569,23 @@ class H(http.server.BaseHTTPRequestHandler):
                 new = [r for r in reviews["list"] if r["id"] > reviews["sent"]] if open_ and not paused else []
                 if new and q.get("consume") == "1":
                     reviews["sent"] = new[-1]["id"]
+            v = reading["view"]   # the reader used last, while it is open: its PDF, page and selection
+            ri = read_info(v["id"]) if v and time.time() - reading["seen"].get(v["id"], 0) < 10 and not v.get("paused") else None
             self.send({"pageOpen": open_, "paused": paused,
                        "file": st.get("file"), "pdf": st.get("pdfSelection"), "source": st.get("selection"),
                        "pending": st.get("pendingEdits") or [], "reviews": new,
-                       "build": {k: build[k] for k in ("running", "ok", "errors")}})
+                       "build": {k: build[k] for k in ("running", "ok", "errors")},
+                       "reading": {"name": ri["name"], "path": ri["path"], "text": ri["text"], "page": v.get("page"), "notes": len(ri["notes"]),
+                                   "selection": v.get("selection"), "front": v["at"] >= seen["state"]}   # front: used after the paper editor
+                       if ri and ri["open"] else None})
+        elif u.path == "/read":   # the PDFs opened for reading, and one of them (?id=, else the one read last) with its notes
+            self.send(read_info(q.get("id")))
+        elif u.path == "/read/file":
+            i = q.get("id", "")
+            f = os.path.join(READ_DIR, i + ".pdf") if READ_ID.match(i) else None
+            if not f or not os.path.exists(f):
+                return self.send({"error": "not found"}, code=404)
+            self.send(open(f, "rb").read(), "application/pdf")
         elif u.path == "/refs":  # for the suggestion card: \\cite and \\ref as the PDF numbers them
             self.send(aux_refs())
         elif u.path == "/history":  # the paper's git log, for the History view
@@ -513,6 +641,7 @@ class H(http.server.BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
         if u.path == "/state":  # what the user is looking at, for Claude to read
             write_json(STATE, json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))))
+            seen["state"] = time.time()
             return self.send({"ok": True})
         if u.path == "/mark":  # the agent's edit hook: the file's current version is the agent's, so it becomes a suggestion
             p = safe(q.get("f"))
@@ -529,6 +658,8 @@ class H(http.server.BaseHTTPRequestHandler):
                     reviews["next"] += 1
                 del reviews["list"][:-200]
             return self.send({"ok": True})
+        if u.path.startswith("/read/"):
+            return self.send(self.reading_post(u.path[6:], q))
         if u.path != "/src":
             return self.send({"error": "not found"}, code=404)
         p = safe(q.get("f"))
@@ -545,6 +676,53 @@ class H(http.server.BaseHTTPRequestHandler):
         os.chmod(tmp, mode)
         os.replace(tmp, p)
         self.send({"mtime": os.path.getmtime(p)})
+
+    def reading_post(self, act, q):
+        n = int(self.headers.get("Content-Length", 0))
+        if act == "upload":   # the PDF itself (dropped on the page, or sent by `texvibe.py read`)
+            if n > READ_MAX:
+                return {"error": "that PDF is too large"}
+            return read_add(self.rfile.read(n), q.get("name"))
+        try:
+            b = json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            return {"error": "bad request"}
+        if act == "state":   # a reader's page, selection and sharing: what the prompt hook tells the agent
+            i = str(b.get("id") or "")
+            if not READ_ID.match(i) or read_meta(i) is None:
+                return {"error": "unknown PDF"}
+            reading.update(open=i, view={"id": i, "at": time.time(), **{k: b.get(k) for k in ("page", "pages", "selection", "paused")}})
+            return {"ok": True}
+        if act == "note":
+            return read_note(b)
+        if act == "unnote":   # drop one note (n), or all of them (all: true)
+            keep = lambda m: [] if b.get("all") is True else [x for x in m.get("notes") or [] if x.get("n") != b.get("n")]
+            return read_change(b.get("id"), lambda m: m.update(notes=keep(m)) or {"ok": True})
+        if act == "text":   # the PDF's text as the page reads it, page by page: for the agent to read and quote from
+            i = str(b.get("id") or "")
+            if not READ_ID.match(i) or not os.path.exists(os.path.join(READ_DIR, i + ".pdf")):
+                return {"error": "unknown PDF"}
+            with open(os.path.join(READ_DIR, i + ".txt"), "w", encoding="utf-8") as f:
+                f.write(str(b.get("text") or ""))
+            return {"ok": True}
+        if act == "placed":   # where the page found each note's words (0: not found), for `texvibe.py note` to report
+            i = b.get("id")
+            if READ_ID.match(str(i or "")):
+                reading["found"][i] = {str(k): v for k, v in (b.get("found") or {}).items()}
+            return {"ok": True}
+        if act == "remove":   # drop a PDF and its notes
+            i = str(b.get("id") or "")
+            if not READ_ID.match(i):
+                return {"error": "unknown PDF"}
+            with read_lock:
+                for ext in (".pdf", ".json", ".txt"):
+                    try:
+                        os.remove(os.path.join(READ_DIR, i + ext))
+                    except OSError:
+                        pass
+                reading.update(open=None if reading["open"] == i else reading["open"], rev=reading["rev"] + 1)
+            return {"ok": True}
+        return {"error": "not found"}
 
 
 def register():

@@ -1,5 +1,6 @@
-// Startup: restore the layout, load every source, then poll the server.
+// Startup: restore the layout, load every source, then poll the server. The reader starts on its own (reading.js).
 (async () => {
+  if (READER) return startReader();
   if (store.get("side", false) !== true) document.body.classList.add("noside");   // the sidebar starts hidden: ⌘B or the top-left button
   showView(store.get("view", "files"));
   toggleChanges(store.get("showchg", true));

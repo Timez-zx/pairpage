@@ -10,10 +10,13 @@
   texvibe.py mark --hook                        the same, as an edit hook (Claude's PostToolUse payload on stdin)
   texvibe.py selection [--cwd DIR]              print what the user has selected in an open editor
   texvibe.py hook --agent claude                prompt hook: the same, as context for the agent (payload on stdin)
+  texvibe.py read PAPER.pdf                     copy another PDF (a downloaded paper) in to read with the user; prints its reader's URL
+  texvibe.py note --page N --quote "words" --note "why"
+                                                mark a passage of that PDF with a note: the editor highlights the quoted words
 
 setup prints JSON. Exit code 3: several main files, pass one; 2: other errors.
 """
-import argparse, json, os, re, shutil, subprocess, sys, urllib.parse, urllib.request
+import argparse, json, os, re, shlex, shutil, subprocess, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -247,44 +250,119 @@ def reviewed(items, fp):
 
 
 def context(cwd, consume=False):
-    """Text for the agent: that the editor is open, how edits are reviewed, what the user decided, the build, the selection."""
+    """Text for the agent: what is open (the paper editor, a reader), how edits are reviewed, what the user decided, the build, the selection."""
     blocks = []
     for e in editors_for(cwd):
-        s = fetch(e["port"], consume)
-        if not s or not s.get("pageOpen") or s.get("paused"):
+        s = fetch(e["port"], consume) or {}
+        editing, rd = s.get("pageOpen") and not s.get("paused"), s.get("reading")   # rd: an open reader, sharing
+        if not editing and not rd:
             continue
         rp = os.path.relpath(e["paper"], os.path.realpath(cwd))
         fp = lambda f: os.path.normpath(os.path.join(rp, f)) if f else f
         span = lambda f, a, b: f"{fp(f)}:{a}" + (f"-{b}" if b and b != a else "")
-        lines = [f"[texvibe] The user has the paper editor open on {fp(e['main'])}. When asked for a change, edit the .tex "
-                 f"files directly with your Edit or Write tool, one sentence per line; the editor shows each such edit to the user "
-                 f"as a suggestion to accept or reject. Changes made any other way (a shell command, a script, git) load without review."]
-        lines += reviewed(s.get("reviews") or [], fp)
-        pend = [p for p in s.get("pending") or [] if p.get("lines")]
-        if pend:
-            locs = [f"{fp(p['file'])}:{p['lines'][0]}" + (f"-{p['lines'][1]}" if p["lines"][1] > p["lines"][0] else "") for p in pend[:8]]
-            lines.append(f"{len(pend)} of your edits still {'waits' if len(pend) == 1 else 'wait'} for the user's review: " + ", ".join(locs) + (" …" if len(pend) > 8 else "") + ".")
-        b = s.get("build") or {}
-        if b and not b.get("running") and not b.get("ok"):
-            errs = b.get("errors") or []
-            lines.append("The last build failed: " + "; ".join((f"{fp(x['file'])}:{x['line']}: " if x.get("file") else "") + clip(x.get("msg"), 200) for x in errs[:3])
-                         + f" (full log: {fp(os.path.splitext(e['main'])[0] + '.log')}).")
+        reading = rd and (rd.get("front") or not editing)   # the reader is the tab the user used last
+        lines = []
+        if editing:
+            lines.append(f"The user has the paper editor open on {fp(e['main'])}. When asked for a change, edit the .tex "
+                         f"files directly with your Edit or Write tool, one sentence per line; the editor shows each such edit to the user "
+                         f"as a suggestion to accept or reject. Changes made any other way (a shell command, a script, git) load without review.")
+            lines += reviewed(s.get("reviews") or [], fp)
+            pend = [p for p in s.get("pending") or [] if p.get("lines")]
+            if pend:
+                locs = [f"{fp(p['file'])}:{p['lines'][0]}" + (f"-{p['lines'][1]}" if p["lines"][1] > p["lines"][0] else "") for p in pend[:8]]
+                lines.append(f"{len(pend)} of your edits still {'waits' if len(pend) == 1 else 'wait'} for the user's review: " + ", ".join(locs) + (" …" if len(pend) > 8 else "") + ".")
+            b = s.get("build") or {}
+            if b and not b.get("running") and not b.get("ok"):
+                errs = b.get("errors") or []
+                lines.append("The last build failed: " + "; ".join((f"{fp(x['file'])}:{x['line']}: " if x.get("file") else "") + clip(x.get("msg"), 200) for x in errs[:3])
+                             + f" (full log: {fp(os.path.splitext(e['main'])[0] + '.log')}).")
+        if rd:
+            doc = (f"\"{rd['name']}\" (the PDF: {fp(rd['path'])}" + (f"; its text, page by page, as the reader reads it: {fp(rd['text'])}" if rd.get("text") else "")
+                   + f"). {rd.get('notes') or 'No'} note{'' if rd.get('notes') == 1 else 's'} so far. To mark a passage in it for the user, with a note on why it "
+                   f"matters, run: python3 {shlex.quote(os.path.abspath(__file__))} note --page N --quote \"5 to 15 words exactly as printed\" --note \"...\" "
+                   f"(the reader highlights the quoted words; the command says whether it found them).")
+            lines.append(f"The user is reading a PDF with you, in a reader tab of its own (not the paper), on page {rd.get('page')}: {doc}" if reading
+                         else f"The user also has a PDF open for reading in another tab: {doc}")
         parts = []
-        pdf = s.get("pdf") or {}
-        src = pdf.get("src")
-        at = f", {span(src['file'], src['line'], src.get('toLine'))}" if src else ""
-        if pdf.get("text"):
-            parts.append(f"Selected on the PDF (page {pdf['page']}{at}):\n\"{pdf['text'][:2000]}\"")
-        elif pdf.get("box"):
-            parts.append(f"Boxed area on the PDF (page {pdf['page']}, box {pdf['box']} in PDF points from the top left{at}).")
-        sel = s.get("source") or {}
-        if sel.get("text"):
-            parts.append(f"Selected in the source editor ({span(s.get('file'), sel['fromLine'], sel['toLine'])}):\n\"{sel['text'][:2000]}\"")
+        if reading:
+            sel = rd.get("selection") or {}
+            if sel.get("text"):
+                parts.append(f"Selected in \"{rd['name']}\" (page {sel.get('page')}):\n\"{sel['text'][:2000]}\"")
+            elif sel.get("box"):
+                parts.append(f"Boxed area in \"{rd['name']}\" (page {sel.get('page')}, box {sel['box']} in PDF points from the top left).")
+        elif editing:
+            pdf = s.get("pdf") or {}
+            src = pdf.get("src")
+            at = f", {span(src['file'], src['line'], src.get('toLine'))}" if src else ""
+            if pdf.get("text"):
+                parts.append(f"Selected on the PDF (page {pdf['page']}{at}):\n\"{pdf['text'][:2000]}\"")
+            elif pdf.get("box"):
+                parts.append(f"Boxed area on the PDF (page {pdf['page']}, box {pdf['box']} in PDF points from the top left{at}).")
+            sel = s.get("source") or {}
+            if sel.get("text"):
+                parts.append(f"Selected in the source editor ({span(s.get('file'), sel['fromLine'], sel['toLine'])}):\n\"{sel['text'][:2000]}\"")
         if parts:
             lines.append("What the user has selected right now (it may or may not be what this message is about):")
             lines += parts
+        lines[0] = "[texvibe] " + lines[0]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
+
+
+def editor_here(cwd):
+    es = editors_for(cwd or os.getcwd())
+    if not es:
+        sys.exit("texvibe: no open editor for this folder")
+    return es[0]
+
+
+def call(port, path, data=None, raw=None, ctype="application/json"):
+    body = raw if raw is not None else json.dumps(data or {}).encode()
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=body, method="POST", headers={"Content-Type": ctype})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)
+
+
+def read(args):
+    """Copy a PDF (a downloaded paper, say) in, to read it with the user in a reader tab of its own."""
+    e = editor_here(args.cwd)
+    try:
+        data = open(args.pdf, "rb").read()
+    except OSError as x:
+        sys.exit(f"texvibe: cannot read {args.pdf}: {x.strerror}")
+    r = call(e["port"], "/read/upload?name=" + urllib.parse.quote(os.path.basename(args.pdf)), raw=data, ctype="application/pdf")
+    if r.get("error"):
+        sys.exit("texvibe: " + r["error"])
+    txt = os.path.join(e["paper"], os.path.splitext(r["path"])[0] + ".txt")
+    print(json.dumps({"id": r["id"], "name": r["name"], "url": f"http://localhost:{e['port']}{r['url']}", "pdf": os.path.join(e["paper"], r["path"]),
+                      "text": txt, "textReady": os.path.exists(txt),
+                      "next": "open url (in the Browser pane, or give it to the user); the reader saves the PDF's text, page by page, "
+                              "to `text` once it shows the PDF"}, indent=1))
+
+
+def note(args):
+    """Mark a passage of the PDF the user is reading, with a note; says where the editor found the quoted words."""
+    e = editor_here(args.cwd)
+    r = call(e["port"], "/read/note", {"id": args.doc, "page": args.page, "quote": args.quote, "note": args.note})
+    if r.get("error"):
+        sys.exit("texvibe: " + r["error"])
+    n, found = r["n"], None
+    for _ in range(20):   # its reader places it on its next poll, if one is open
+        time.sleep(0.25)
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{e['port']}/read?id={r['id']}", timeout=2) as x:
+                found = next((t.get("found") for t in json.load(x)["notes"] if t["n"] == n), None)
+        except Exception:
+            found = None
+        if found is not None:
+            break
+    if found:
+        print(f"note {n}: highlighted on page {found}")
+    elif found == 0:
+        print(f"note {n}: saved, but its words were not found in the PDF's text; quote words exactly as printed"
+              + (f" (it is pinned to page {args.page} for now)" if args.page else ""))
+    else:
+        print(f"note {n}: saved (no reader has this PDF open, so it was not placed yet)")
 
 
 def selection(args):
@@ -321,8 +399,17 @@ def main():
     p.add_argument("--hook", action="store_true")
     sub.add_parser("selection").add_argument("--cwd")
     sub.add_parser("hook").add_argument("--agent", choices=["claude", "text"], default="text")
+    p = sub.add_parser("read")
+    p.add_argument("pdf")
+    p.add_argument("--cwd")
+    p = sub.add_parser("note")
+    p.add_argument("--quote", default="")
+    p.add_argument("--note", default="")
+    p.add_argument("--page", type=int)
+    p.add_argument("--doc")
+    p.add_argument("--cwd")
     args = ap.parse_args()
-    {"setup": setup, "serve": serve, "mark": mark, "selection": selection, "hook": hook}[args.cmd](args)
+    {"setup": setup, "serve": serve, "mark": mark, "selection": selection, "hook": hook, "read": read, "note": note}[args.cmd](args)
 
 
 if __name__ == "__main__":

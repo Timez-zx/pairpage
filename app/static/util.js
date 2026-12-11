@@ -6,9 +6,12 @@ const postJSON = (p, body) => api(p, { method: "POST", headers: { "Content-Type"
 const enc = encodeURIComponent;
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const base = p => p.split("/").pop();
+// The reader: this page at /read/<id> shows one PDF from elsewhere, read with Claude, with no paper beside it (reading.js)
+const READER = (location.pathname.match(/^\/read\/([0-9a-f]{12})$/) || [])[1] || null;
+const KEY = READER ? "pe:reader:" : "pe:";   // the reader keeps its own layout: sidebar, zoom, sharing
 const store = {
-  get(k, d) { try { const v = localStorage.getItem("pe:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem("pe:" + k, JSON.stringify(v)); } catch {} },
+  get(k, d) { try { const v = localStorage.getItem(KEY + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} },
 };
 const ICON = {
   tex: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
@@ -24,6 +27,8 @@ const ICON = {
   table: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M9 5v14"/>',
   hash: '<path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  book: '<path d="M3 5h6a3 3 0 0 1 3 3v12a2.5 2.5 0 0 0-2.5-2.5H3zM21 5h-6a3 3 0 0 0-3 3v12a2.5 2.5 0 0 1 2.5-2.5H21z"/>',
 };
 const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24">${ICON[n]}</svg>`;
 const fileIcon = p => /\.bib$/.test(p) ? "bib" : /\.(sty|cls)$/.test(p) ? "code" : "tex";

@@ -15,7 +15,7 @@ async function loadPdf() {
     const sizes = [];
     for (let i = 1; i <= pdf.numPages; i++) { const vp = (await pdf.getPage(i)).getViewport({ scale: 1 }); sizes.push({ w: vp.width, h: vp.height }); }
     const same = PV.pages.length === sizes.length && sizes.every((s, i) => Math.abs(s.w - PV.pages[i].w) < .5 && Math.abs(s.h - PV.pages[i].h) < .5);
-    const old = PV.pdf; PV.pdf = pdf; PV.shown = src ? src.id : null; PV.version++; syncCache.clear();
+    const old = PV.pdf; PV.pdf = pdf; PV.shown = src ? src.id : null; PV.version++; syncCache.clear(); readBar();
     if (!same) buildPages(sizes);
     $("#pgtot").textContent = "/ " + sizes.length;
     renderVisible();
@@ -26,8 +26,8 @@ async function loadPdf() {
     if (src) PV.words = words;   // the paper's words stay the baseline for Claude's edits
     else { PV.prevWords = PV.liveWords; PV.liveWords = PV.words = words; PV.wordsMtime = mt; }
     PV.range = pageRanges(words); clearSel();
-    computePdfChanges(); computeHistMarks();
-    if (src) diffShown();
+    computePdfChanges(); computeHistMarks(); drawNotes();
+    if (src) isReadId(src.id) ? readShown() : diffShown();
   } catch (e) { console.warn(e); } finally { loadingPdf = false; }
 }
 
@@ -89,9 +89,9 @@ function buildPages(sizes) {
   pagesEl.replaceChildren();
   PV.pages = sizes.map((s, i) => {
     const box = document.createElement("div"); box.className = "page"; box.dataset.n = i + 1;
-    box.innerHTML = `<span class="pnum">${i + 1}</span><div class="layer chg-layer"></div><div class="layer hist-layer"></div><div class="layer sel-layer"></div>`;
+    box.innerHTML = `<span class="pnum">${i + 1}</span><div class="layer chg-layer"></div><div class="layer hist-layer"></div><div class="layer note-layer"></div><div class="layer sel-layer"></div>`;
     pagesEl.appendChild(box);
-    return { w: s.w, h: s.h, box, chg: box.querySelector(".chg-layer"), hist: box.querySelector(".hist-layer"), sel: box.querySelector(".sel-layer"), canvas: null, rs: 0, rv: 0, task: null, want: null, hi: null };
+    return { w: s.w, h: s.h, box, chg: box.querySelector(".chg-layer"), hist: box.querySelector(".hist-layer"), note: box.querySelector(".note-layer"), sel: box.querySelector(".sel-layer"), canvas: null, rs: 0, rv: 0, task: null, want: null, hi: null };
   });
   computeScale(); layout();
   viewer.scrollTop = top && anchor <= PV.pages.length ? top : 0;
@@ -106,7 +106,7 @@ function computeScale() {
 }
 function layout() {
   for (const p of PV.pages) { p.box.style.width = p.w * PV.scale + "px"; p.box.style.height = p.h * PV.scale + "px"; }
-  updateZoomUI(); placeCard(); placeHistCard();
+  updateZoomUI(); placeCard(); placeHistCard(); placeNoteCard();
 }
 function updateZoomUI() {
   const sel = $("#zoomsel"), pct = Math.round(PV.scale / CSS_UNITS * 100), cust = $("#zcustom");
@@ -231,10 +231,10 @@ addEventListener("keydown", e => {
   else if (e.key === "Alt") { if (lastMouse) showLoupe(lastMouse.clientX, lastMouse.clientY); }
   else if (SEL && mod && e.key.toLowerCase() === "c") { e.preventDefault(); copySel(); }
   else if (e.key.toLowerCase() === "h" && !mod) { e.preventDefault(); toggleChanges(); }
-  else if ((e.key === "]" || e.key === "[") && !mod) { e.preventDefault(); const d = e.key === "]" ? 1 : -1; !H.list.length && histOn() ? stepHist(d) : gotoHunk(d, { noFocus: true }); }
+  else if ((e.key === "]" || e.key === "[") && !mod) { e.preventDefault(); const d = e.key === "]" ? 1 : -1; readingShown() ? stepNote(d) : !H.list.length && histOn() ? stepHist(d) : gotoHunk(d, { noFocus: true }); }
   else if (H.card && e.altKey && e.key === "Enter") { e.preventDefault(); acceptHunk(H.card.h, true); }
   else if (H.card && e.altKey && e.shiftKey && e.key === "Backspace") { e.preventDefault(); revertHunk(H.card.h, true); }
-  else if (e.key === "Escape") { if (H.card) closeCard(); else if (HI.card) closeHistCard(); else if (SEL) clearSel(); else setTool(null); }
+  else if (e.key === "Escape") { if (H.card) closeCard(); else if (HI.card) closeHistCard(); else if (RD.card) closeNoteCard(); else if (SEL) clearSel(); else setTool(null); }
 });
 addEventListener("keyup", e => {
   if (e.key === " ") { spaceDown = false; viewer.classList.remove("grab"); }
@@ -372,7 +372,7 @@ function renderSel() {
   }
 }
 async function locateSel() {   // the source lines of the selection, for the shared state (and Claude's prompt hook)
-  const s = SEL; if (!s) return;
+  const s = SEL; if (!s || PV.shown) return;   // another PDF is on screen (History's changes, or one opened for reading): no source lines
   let a, b;
   if (s.rect) a = b = await sourceAt(s.page, (s.rect[0] + s.rect[2]) / 2, (s.rect[1] + s.rect[3]) / 2, -1);
   else {
@@ -389,8 +389,8 @@ function copySel() {   // through a copy event, which needs no clipboard permiss
   copyText = t; const ok = document.execCommand("copy"); copyText = null;
   toast(ok ? "Copied" : "Could not copy");
 }
-const selShare = () => !SEL ? null : SEL.rect ? { page: SEL.page, box: SEL.rect.map(Math.round), src: SEL.src || null }
-  : { page: PV.words[Math.min(SEL.a, SEL.b)].page, text: selText().slice(0, 3000), src: SEL.src || null };
+const selShare = () => !SEL ? null : Object.assign(SEL.rect ? { page: SEL.page, box: SEL.rect.map(Math.round), src: SEL.src || null }
+  : { page: PV.words[Math.min(SEL.a, SEL.b)].page, text: selText().slice(0, 3000), src: SEL.src || null }, readingShown() ? { doc: RD.name } : {});
 document.addEventListener("copy", e => {   // Edit > Copy copies the PDF selection unless a text field has focus
   const t = e.target;
   if (copyText == null && (!SEL || SEL.rect || (t.closest && (t.closest(".CodeMirror") || /INPUT|TEXTAREA/.test(t.tagName))))) return;
@@ -483,13 +483,15 @@ async function openSource(d) {
 }
 viewer.addEventListener("dblclick", async e => {
   if (PV.tool || e.shiftKey || e.target.closest(".sugg")) return;
+  if (readingShown()) return;   // a PDF opened for reading has no source
   if (PV.shown) return diffSource(e);   // History's diff PDF: the change's source line
   const a = locate(e.clientX, e.clientY, true); if (!a) return;
   pdfClick = { page: a.n, x: +a.x.toFixed(1), y: +a.y.toFixed(1) }; scheduleShare(0);
   openSource(await sourceAt(a.n, a.x, a.y, wordAt(a.n, a.x, a.y)));
 });
 async function toPdf() {
-  if (PV.shown) return toast("The PDF shows History's changes: close them (×) to find this line in the paper");
+  if (PV.shown) return toast(readingShown() ? `The PDF pane shows “${RD.name}”: close it (×) to find this line in the paper`
+    : "The PDF shows History's changes: close them (×) to find this line in the paper");
   if (isDirty(files.get(active))) { await save(); toast("Saved — the PDF updates in a moment"); }
   const line = ed.getCursor().line + 1, boxes = await syncBoxes(active, line);
   if (!boxes.length) return toast("This line is not in the PDF yet");
@@ -576,7 +578,7 @@ viewer.addEventListener("contextmenu", e => {
   const selItems = !SEL ? [] : [SEL.rect ? { label: "Zoom to the box", run: () => { const s = SEL; clearSel(); zoomToRect(s.page, s.rect); } } : { label: "Copy (⌘C)", run: copySel }, "-"];
   showMenu(e.clientX, e.clientY, [
     ...selItems,
-    { label: "Show the source line", run: async () => openSource(await sourceAt(a.n, a.x, a.y, wordAt(a.n, a.x, a.y))) },
+    ...PV.shown ? [] : [{ label: "Show the source line", run: async () => openSource(await sourceAt(a.n, a.x, a.y, wordAt(a.n, a.x, a.y))) }],
     { label: "Fit width", run: () => setZoom("width") },
   ]);
 });

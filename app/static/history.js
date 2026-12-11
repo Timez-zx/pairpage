@@ -341,7 +341,7 @@ function placeHistCard() {   // under the change's lines on the PDF; at the top 
 }
 pagesEl.addEventListener("click", e => {
   if (dragged || PV.tool || e.target.closest(".sugg")) return;
-  const m = e.target.closest("[data-hi]"), it = m ? HI.items.find(x => x.id === +m.dataset.hi) : PV.shown ? diffItemAt(e) : null;
+  const m = e.target.closest("[data-hi]"), it = m ? HI.items.find(x => x.id === +m.dataset.hi) : PV.shown && !readingShown() ? diffItemAt(e) : null;
   if (it) focusHist(it, { noScroll: true });
 });
 
