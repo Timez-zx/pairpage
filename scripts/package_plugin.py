@@ -9,6 +9,7 @@ SOURCES = (
     '.claude-plugin/*.json', '.codex-plugin/plugin.json', 'hosts/*/hooks.json',
     'hosts/*.py', 'hosts/*/*.py', 'skills/open/SKILL.md', 'core/*.py', 'core/editor.html',
     'core/tex.gitattributes', 'core/static/*.js', 'core/static/*.css',
+    'google-docs/*.js', 'google-docs/*.html', 'google-docs/*.json', 'google-docs/*.sh',
     'example/main.tex', 'example/refs.bib', 'example/sections/intro.tex',
     'example/sections/method.tex', 'example/sections/results.tex',
 )

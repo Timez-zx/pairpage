@@ -26,6 +26,12 @@ In Codex and Claude Code the prompt hook supplies the selected text or box, its 
 
 For a requested rewrite, change the mapped source with `apply_patch` in Codex or Edit/Write in Claude Code. Keep edits focused. The editor shows changes to existing text for review. Reject restores the original text; the next prompt includes review decisions. Double-clicking the compiled PDF jumps to source.
 
+## Work on a Google Doc
+
+This needs a Google Docs connector (read and update a doc). To put the sidebar into a doc, run `sh "<plugin root>/google-docs/install.sh" DOC_LINK` once per doc; it needs the user's `clasp` sign-in and the Apps Script API turned on (the script says how). The user reloads the doc and opens **pairpage → Open sidebar**; Google asks them to authorize it once.
+
+The sidebar marks the user's selection as the named range `pairpage-selection`. Read the doc, take that range's `startIndex`/`endIndex` from `namedRanges`, and treat the text there as the selection. Make requested changes as suggestions: send the edit with `writeControl.writeMode` set to `SUGGEST`, change only the words that change, and read the doc again to check they show as suggestions. The user accepts them in the doc, one by one or with **Tools → Review suggested edits → Accept all**.
+
 ## Read and annotate a PDF
 
 With the project editor running, run `python3 "<executable>" read "/path/to/reference.pdf" --main "/path/to/paper.tex"` and open its returned URL in the browser pane. This imports a separate reading copy. The reader reports page and selection to the chat and saves its extracted text beside the copy.

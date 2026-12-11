@@ -25,7 +25,7 @@ claude plugin marketplace add Timez-zx/pairpage
 claude plugin install pairpage@pairpage
 ```
 
-Then run `/pairpage:open` in a new session.
+Then run `/pairpage:open` in a new session. To get updates on their own, turn on auto-update in `/plugin` → Marketplaces → pairpage.
 
 **Codex**
 
@@ -46,6 +46,15 @@ mkdir -p ~/.config/opencode/skills && ln -s ~/pairpage/skills/open ~/.config/ope
 Then ask “Use pairpage to open paper.tex”, and open the URL it returns.
 
 To try it, open `example/main.tex`.
+
+## Usage
+
+Ask the agent in your chat:
+
+- **A LaTeX paper:** “Use pairpage to open paper.tex”. Select a passage on the page, then ask about it or ask for a rewrite.
+- **A PDF:** with a paper open, “Use pairpage to read ~/Downloads/attention.pdf”. It opens in a reader tab; select text and ask, or “mark the passages about training cost”.
+- **A Google Doc** (Claude with the Google Docs connector): once, turn on “Google Apps Script API” at [script.google.com/home/usersettings](https://script.google.com/home/usersettings) and run `npx -y @google/clasp@3 login`. Then “Use pairpage to set up https://docs.google.com/document/d/…”, reload the doc and open **pairpage → Open sidebar**. Select text and ask; edits arrive as suggestions, and **Tools → Review suggested edits → Accept all** takes them all.
+- **Done:** “Close pairpage”. An editor nobody uses for 30 minutes closes on its own.
 
 ## More
 
