@@ -479,7 +479,7 @@ async function sourceAt(page, x, y, wi) {
 }
 async function openSource(d) {
   if (!d) return toast("No source line here");
-  if (await openFile(d.file, d.line) && d.ch != null) ed.setCursor({ line: d.line - 1, ch: d.ch });
+  await openFile(d.file, d.line, { ch: d.ch });
 }
 viewer.addEventListener("dblclick", async e => {
   if (PV.tool || e.shiftKey || e.target.closest(".sugg")) return;

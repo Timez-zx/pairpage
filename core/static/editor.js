@@ -28,6 +28,21 @@ async function load(path) {
   return f;
 }
 
+// A jump lands in the same place every time: a third of the way down the editor, where the PDF pane shows its target too
+// (higher or lower only near the file's ends). CodeMirror estimates the height of lines it has not drawn; when it draws and
+// measures them a moment later the text shifts, and its scrollbar can pull the old position back. So look again for a few frames.
+let jumps = 0;
+function showAt(pos) {
+  const id = ++jumps, doc = ed.getDoc();
+  (function place(frames) {
+    if (id !== jumps || ed.getDoc() !== doc) return;   // a later jump, another file or the user's own scrolling took over
+    const s = ed.getScrollInfo(), top = Math.max(0, Math.min(ed.charCoords(pos, "local").top - s.clientHeight / 3, s.height - s.clientHeight));
+    if (Math.abs(s.top - top) > 1) ed.scrollTo(null, top);
+    if (frames) requestAnimationFrame(() => place(frames - 1));
+  })(6);
+}
+ed.getWrapperElement().addEventListener("wheel", () => jumps++, { passive: true });
+
 async function openFile(path, line, opts = {}) {
   const f = files.get(path) || await load(path);
   if (!f) { toast("Can't open " + path); return false; }
@@ -35,8 +50,8 @@ async function openFile(path, line, opts = {}) {
   if (active !== path) { ed.swapDoc(f.doc); active = path; CodeMirror.signal(ed, "cursorActivity", ed); refreshSpell(); }
   renderTabs(); renderTree(); renderBanner(); refreshDirty(); scheduleWords(0);
   if (line) {
-    const pos = { line: line - 1, ch: 0 };
-    ed.setCursor(pos); ed.scrollIntoView(pos, 140);
+    const pos = { line: line - 1, ch: opts.ch || 0 };
+    ed.setCursor(pos); showAt(pos);
     if (!opts.noFlash) flash(line);
   }
   if (!opts.noFocus) ed.focus();
