@@ -123,7 +123,9 @@ def run_build():
 def watch():
     """One loop for the disk: rebuild when a file the build reads changes (or files come or go), and tell
     waiting pages when what they show changes. The build runs on its own thread, so pages hear of edits meanwhile."""
-    files, walked, reads, base, started, shown, worker = set(), 0.0, build_reads(), None, None, None, None
+    # walked is not 0.0: where the monotonic clock starts at 0 with the process (Python 3.9 on macOS), the folder
+    # would stay unlisted for the first WALK_EVERY seconds, and the page would be told there are no sources
+    files, walked, reads, base, started, shown, worker = set(), float("-inf"), build_reads(), None, None, None, None
     checked = time.time()
     while True:
         if not LIBRARY:   # the library has no paper to watch or build
